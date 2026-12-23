@@ -49,14 +49,24 @@
     </div>
     <section id="tab-screen" class="tab active">
       <div class="row">
-        <button id="btnShot">📷 새로고침</button>
-        <label><input type="checkbox" id="autoShot"> 자동</label>
-        <select id="clickMode">
-          <option value="inspect">클릭: 좌표·요소 확인</option>
-          <option value="tap">클릭: 실제 탭</option>
+        <button id="btnLive" class="primary" title="휴대폰 화면을 실시간 영상으로 봅니다 (지연 약 0.1~0.3초)">▶ 실시간</button>
+        <select id="liveQuality" title="화질이 낮을수록 더 빠릅니다">
+          <option value="low">빠름(480p)</option><option value="mid" selected>보통(720p)</option><option value="high">선명(1080p)</option>
         </select>
+        <button id="btnShot" title="스크린샷 한 장으로 새로고침">⟳</button>
+        <label title="스크린샷 방식으로 계속 새로고침"><input type="checkbox" id="autoShot"> 자동</label>
+        <span id="liveInfo" class="hint"></span>
       </div>
-      <div id="screenWrap"><img id="screen" alt="화면을 불러오려면 새로고침을 누르세요"><div id="marker"></div></div>
+      <div class="row">
+        <select id="clickMode" title="화면을 클릭했을 때 할 일">
+          <option value="tap">클릭: 휴대폰 조작</option>
+          <option value="inspect">클릭: 좌표·요소 확인 → 블록 만들기</option>
+        </select>
+        <button id="btnCapture" title="지금 화면을 PNG 로 PC 에 저장">📷 캡처</button>
+        <button id="btnRecord" title="화면 녹화 시작/정지 (mp4 로 PC 에 저장)">⏺ 녹화</button>
+        <button id="btnMediaFolder" title="캡처·녹화 폴더 열기">📁</button>
+      </div>
+      <div id="screenWrap"><img id="screen" alt="▶ 실시간 을 누르거나 ⟳ 로 화면을 불러오세요"><canvas id="live"></canvas><div id="marker"></div></div>
       <div class="row keys">
         <button data-key="BACK">◁</button><button data-key="HOME">○</button><button data-key="APP_SWITCH">▢</button>
         <button data-key="VOLUME_DOWN">🔉</button><button data-key="VOLUME_UP">🔊</button><button data-key="POWER">⏻</button>
@@ -94,6 +104,7 @@
 <div id="modal" class="modal hidden"><div class="box"><h3 id="modalTitle"></h3><div id="modalBody"></div><div class="actions" id="modalActions"></div></div></div>
 <div id="toast"></div>
 
+<script src="mirror.js"></script>
 <script src="blocks.js"></script>
 <script src="app.js"></script>
 </body>

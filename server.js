@@ -8,6 +8,7 @@ const { execFile } = require('child_process');
 const adb = require('./lib/adb');
 const engine = require('./lib/engine');
 const crawl = require('./lib/chrome');
+const mirror = require('./lib/mirror');
 
 const PORT = Number(process.env.PORT) || 8787;
 adb.config.port = PORT;
@@ -108,6 +109,37 @@ const server = http.createServer(async (req, res) => {
     if (!p.startsWith('/api/')) return serveFile(res, PUBLIC, p.slice(1));
 
     const dev = new adb.Device(q.serial || '');
+
+    // ---------- 실시간 미러링 · 빠른 입력 · 녹화 ----------
+    if (p === '/api/mirror') return mirror.stream(q.serial || '', req, res, q.quality || 'mid');
+    if (p === '/api/mirror/size') return send(res, 200, await mirror.streamSize(q.serial || '', q.quality || 'mid'));
+    if (p === '/api/fast-input') {
+      const b = await readBody(req);
+      const n = v => Math.round(Number(v) || 0);
+      if (b.type === 'tap' || b.type === 'swipe') return send(res, 200, { ok: true, via: await mirror.fastTouch(q.serial || b.serial || '', b) });
+      const cmd = b.type === 'key' ? `input keyevent ${engine.KEYCODES[b.key] !== undefined ? engine.KEYCODES[b.key] : n(b.key)}`
+        : b.type === 'text' && /^[\x20-\x7e]*$/.test(String(b.text)) ? `input text ${adb.shq(String(b.text).replace(/ /g, '%s'))}`
+        : null;
+      if (!cmd) return send(res, 400, { error: 'bad input' });
+      mirror.fastInput(q.serial || b.serial || '', cmd);
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/record/start') return send(res, 200, mirror.startRecording(q.serial || '', { name: q.name || 'rec' }));
+    if (p === '/api/record/stop') return send(res, 200, { files: await mirror.stopRecording(q.serial || '') });
+    if (p === '/api/record/status') return send(res, 200, mirror.recording(q.serial || ''));
+    if (p === '/api/capture') {
+      const dir = path.join(adb.DATA, 'screenshots'); fs.mkdirSync(dir, { recursive: true });
+      const d = new Date(), z = v => String(v).padStart(2, '0');
+      const file = path.join(dir, `capture_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.png`);
+      fs.writeFileSync(file, await dev.screenshotPng());
+      return send(res, 200, { file });
+    }
+    if (p === '/api/open-folder') {
+      const dir = path.join(adb.DATA, ['screenshots', 'recordings', 'crawl', 'projects', 'downloads'].includes(q.name) ? q.name : '');
+      fs.mkdirSync(dir, { recursive: true });
+      execFile(process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open', [dir], () => {});
+      return send(res, 200, { ok: true, dir });
+    }
 
     // ---------- 웹 크롤러 (휴대폰 크롬) ----------
     if (p.startsWith('/api/web/')) {

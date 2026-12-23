@@ -27,7 +27,12 @@ main { display: flex; height: calc(100% - 50px); }
 .row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
 .row input[type=text], .row input:not([type]) { flex: 1; min-width: 80px; }
 #screenWrap { position: relative; background: #111; border-radius: 8px; min-height: 120px; text-align: center; color: #888; }
-#screen { max-width: 100%; max-height: 46vh; display: block; margin: 0 auto; cursor: crosshair; border-radius: 8px; }
+#screen, #live { max-width: 100%; max-height: 46vh; display: block; margin: 0 auto; cursor: crosshair; border-radius: 8px; }
+#live { display: none; }
+#screenWrap.live #live { display: block; }
+#screenWrap.live #screen { display: none; }
+#btnRecord.on { background: #cf222e !important; border-color: #cf222e !important; color: #fff; }
+#btnLive.on { background: #cf222e !important; border-color: #cf222e !important; }
 #marker { position: absolute; width: 14px; height: 14px; border: 2px solid #ff3b30; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; display: none; }
 .keys button { flex: 1; }
 .inspect { background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 6px; padding: 6px; font-family: Consolas, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-all; }

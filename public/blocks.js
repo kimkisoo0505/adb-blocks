@@ -149,7 +149,9 @@
   block('screen', 'act_font', '글자 크기 배율 %1', [['N', 1.0]], 'stmt', b => stmt(`await A.fontScale(${V(b, 'A0', 1)});`));
   block('screen', 'act_density', '화면 DPI %1 (0 = 원래대로)', [['N', 0]], 'stmt', b => stmt(`await A.density(${V(b, 'A0', 0)});`));
   block('screen', 'act_screenshot', '📷 스크린샷 찍어 PC에 저장 (이름 %1)', [['T', 'shot']], 'stmt', b => stmt(`await A.screenshot(${V(b, 'A0')});`), 'screenshots 폴더에 저장');
-  block('screen', 'act_record', '🎥 화면 녹화 %1 초 → PC에 저장', [['N', 10]], 'stmt', b => stmt(`await A.screenrecord(${V(b, 'A0', 10)});`), 'recordings 폴더에 저장 (최대 180초)');
+  block('screen', 'act_record_start', '⏺ 화면 녹화 시작 (이름 %1)', [['T', 'rec']], 'stmt', b => stmt(`await A.recordStart(${V(b, 'A0')});`), '끝낼 때까지 계속 녹화합니다 (3분마다 파일이 나뉨). 프로그램이 끝나면 자동 저장');
+  block('screen', 'act_record_stop', '⏹ 화면 녹화 끝내고 PC에 저장', [], 'stmt', b => stmt('await A.recordStop();'), 'recordings 폴더에 mp4 로 저장');
+  block('screen', 'val_recording', '녹화 중인가', [], 'bool', b => [`A.recording()`, O.FUNCTION_CALL]);  block('screen', 'act_record', '🎥 화면 녹화 %1 초 → PC에 저장', [['N', 10]], 'stmt', b => stmt(`await A.screenrecord(${V(b, 'A0', 10)});`), 'recordings 폴더에 저장 (최대 180초)');
 
   // =============== 연결 / 소리 ===============
   block('net', 'act_wifi', '와이파이 %1', [['d', 'ON', ON_OFF]], 'stmt', b => stmt(`await A.wifi(${F(b, 'ON')});`));

@@ -149,23 +149,84 @@ async function loadShot() {
   } catch (e) { $('#inspect').textContent = '스크린샷 실패: ' + e.message; }
   shotBusy = false;
 }
-$('#btnShot').onclick = loadShot;
-setInterval(() => { if ($('#autoShot').checked && document.querySelector('#tab-screen.active')) loadShot(); }, 1200);
+$('#btnShot').onclick = () => { stopLive(); loadShot(); };
+setInterval(() => { if ($('#autoShot').checked && !live.running && document.querySelector('#tab-screen.active')) loadShot(); }, 1200);
+
+// ---------- 실시간 미러링 ----------
+const live = new LiveMirror($('#live'), {
+  onInfo: i => { $('#liveInfo').textContent = i.error ? '⚠ ' + i.error : `${i.fps} fps · ${i.w}×${i.h}`; },
+  onStop: () => { setLiveUi(false); $('#liveInfo').textContent = '실시간 화면이 끊겼습니다. ▶ 실시간 을 다시 누르세요'; },
+});
+function setLiveUi(on) {
+  $('#screenWrap').classList.toggle('live', on);
+  $('#btnLive').classList.toggle('on', on);
+  $('#btnLive').textContent = on ? '■ 실시간 끄기' : '▶ 실시간';
+}
+function startLive() {
+  if (!serial()) return toast('기기를 먼저 연결하세요');
+  if (!LiveMirror.supported()) { toast('이 화면에서는 실시간 영상을 쓸 수 없습니다. 스크린샷 방식을 씁니다'); return loadShot(); }
+  setLiveUi(true);
+  $('#liveInfo').textContent = '연결 중…';
+  live.start(`/api/mirror?${sq()}&quality=${$('#liveQuality').value}`);
+}
+function stopLive() { if (live.running) { live.stop(); } setLiveUi(false); $('#liveInfo').textContent = ''; }
+$('#btnLive').onclick = () => (live.running ? stopLive() : startLive());
+$('#liveQuality').onchange = () => { if (live.running) startLive(); };
+// 실시간 중에는 화면을 따로 새로고침할 필요가 없음
+const refreshScreen = (ms = 600) => { if (!live.running) setTimeout(loadShot, ms); };
+
+// 캡처 / 녹화
+$('#btnCapture').onclick = async () => { try { const r = await api('/api/capture?' + sq(), { method: 'POST' }); toast('캡처 저장: ' + r.file.split(/[\\/]/).pop()); } catch (e) { toast('캡처 실패: ' + e.message); } };
+let recTimer = null;
+async function setRecUi() {
+  const s = await api('/api/record/status?' + sq()).catch(() => ({ on: false }));
+  const b = $('#btnRecord');
+  b.classList.toggle('on', s.on);
+  b.textContent = s.on ? `⏹ 녹화 중 ${Math.floor(s.seconds / 60)}:${String(s.seconds % 60).padStart(2, '0')}` : '⏺ 녹화';
+  clearTimeout(recTimer);
+  if (s.on) recTimer = setTimeout(setRecUi, 1000);
+}
+$('#btnRecord').onclick = async () => {
+  const s = await api('/api/record/status?' + sq());
+  if (!s.on) { await api('/api/record/start?' + sq(), { method: 'POST' }); toast('녹화를 시작했습니다. 다시 누르면 저장합니다'); setRecUi(); return; }
+  clearTimeout(recTimer);
+  $('#btnRecord').textContent = '저장 중…';
+  const r = await api('/api/record/stop?' + sq(), { method: 'POST' });
+  setRecUi();
+  if (r.files.length) toast('녹화 저장: ' + r.files.map(f => f.split(/[\\/]/).pop()).join(', '));
+  else toast('녹화 파일을 가져오지 못했습니다');
+};
+$('#btnMediaFolder').onclick = async () => {
+  const v = await modal('폴더 열기', '<p>어느 폴더를 열까요?</p>', [{ text: '📷 캡처', value: 'screenshots' }, { text: '🎥 녹화', value: 'recordings' }, { text: '닫기' }]);
+  if (v) api('/api/open-folder?name=' + v, { method: 'POST' });
+};
 
 let dragStart = null;
 function imgCoords(e) {
-  const img = $('#screen'), r = img.getBoundingClientRect();
-  return { x: Math.round((e.clientX - r.left) * img.naturalWidth / r.width), y: Math.round((e.clientY - r.top) * img.naturalHeight / r.height), px: e.clientX - r.left + img.offsetLeft, py: e.clientY - r.top + img.offsetTop };
+  // 실시간 영상(canvas)은 축소되어 있으므로 실제 휴대폰 해상도로 바꿈
+  const el = live.running ? $('#live') : $('#screen'), r = el.getBoundingClientRect();
+  let W = live.running ? live.devW || el.width : el.naturalWidth, Hh = live.running ? live.devH || el.height : el.naturalHeight;
+  // 가로 화면이면 기기 크기(세로 기준)를 뒤집음
+  if (live.running && (el.width > el.height) !== (W > Hh)) [W, Hh] = [Hh, W];
+  return { x: Math.round((e.clientX - r.left) * W / r.width), y: Math.round((e.clientY - r.top) * Hh / r.height), px: e.clientX - r.left + el.offsetLeft, py: e.clientY - r.top + el.offsetTop };
 }
-$('#screen').addEventListener('mousedown', e => { e.preventDefault(); dragStart = imgCoords(e); });
-$('#screen').addEventListener('mouseup', async e => {
-  if (!dragStart || !$('#screen').naturalWidth) return;
+const screenReady = () => (live.running ? $('#live').width > 0 : $('#screen').naturalWidth > 0);
+for (const id of ['#screen', '#live']) {
+  $(id).addEventListener('mousedown', e => { e.preventDefault(); dragStart = { ...imgCoords(e), t: Date.now() }; });
+  $(id).addEventListener('mouseup', e => onScreenUp(e));
+}
+async function onScreenUp(e) {
+  if (!dragStart || !screenReady()) return;
   const end = imgCoords(e), start = dragStart; dragStart = null;
   const m = $('#marker'); m.style.left = end.px + 'px'; m.style.top = end.py + 'px'; m.style.display = 'block';
+  setTimeout(() => { m.style.display = 'none'; }, live.running ? 400 : 60000);
   const isSwipe = Math.hypot(end.x - start.x, end.y - start.y) > 30;
+  const held = Date.now() - start.t;
   if ($('#clickMode').value === 'tap') {
-    await api('/api/input?' + sq(), { method: 'POST', body: isSwipe ? { type: 'swipe', x1: start.x, y1: start.y, x2: end.x, y2: end.y, ms: 300 } : { type: 'tap', x: end.x, y: end.y } });
-    setTimeout(loadShot, 600);
+    const body = isSwipe ? { type: 'swipe', x1: start.x, y1: start.y, x2: end.x, y2: end.y, ms: Math.min(1500, Math.max(120, held)) }
+      : { type: 'tap', x: end.x, y: end.y, hold: held > 500 ? Math.min(3000, held) : 40 }; // 오래 누르면 길게 누르기
+    await api('/api/fast-input?' + sq(), { method: 'POST', body });
+    refreshScreen(700);
     return;
   }
   const box = $('#inspect');
@@ -189,7 +250,7 @@ $('#screen').addEventListener('mouseup', async e => {
   if (el && el.text) $('#addTapText').onclick = () => addBlock('act_tap_el', { A0: el.text }, { BY: 'text' });
   if (el && el.id) $('#addTapId').onclick = () => addBlock('act_tap_el', { A0: el.id }, { BY: 'id' });
   if (el && el.desc) $('#addTapDesc').onclick = () => addBlock('act_tap_el', { A0: el.desc }, { BY: 'desc' });
-});
+}
 function addBlock(type, values = {}, fields = {}) {
   const state = { type, fields, inputs: {} };
   for (const [k, v] of Object.entries(values)) {
@@ -202,8 +263,8 @@ function addBlock(type, values = {}, fields = {}) {
   toast('블록을 추가했습니다. 트리거 블록 안으로 끌어다 넣으세요');
 }
 document.querySelectorAll('.keys button').forEach(b => b.onclick = async () => {
-  await api('/api/input?' + sq(), { method: 'POST', body: { type: 'key', key: b.dataset.key } });
-  setTimeout(loadShot, 600);
+  await api('/api/fast-input?' + sq(), { method: 'POST', body: { type: 'key', key: b.dataset.key } });
+  refreshScreen(600);
 });
 
 // 상태
@@ -251,10 +312,10 @@ function renderWebResult(r) {
 $('#btnWebOpen').onclick = () => webBusy('여는 중', async box => {
   const i = await api('/api/web/open', { method: 'POST', body: { serial: serial(), url: $('#webUrl').value } });
   webShowInfo(i); box.innerHTML = `<div class="hint">${i.ok ? '열었습니다' : '로딩 시간 초과 (일부만 읽혔을 수 있음)'}. 🔎 페이지 분석을 눌러 보세요.</div>`;
-  setTimeout(loadShot, 300);
+  refreshScreen(300);
 });
 $('#webUrl').onkeydown = e => { if (e.key === 'Enter') $('#btnWebOpen').click(); };
-$('#btnWebBack').onclick = () => webBusy('뒤로', async box => { webShowInfo(await api('/api/web/back', { method: 'POST', body: { serial: serial() } })); box.innerHTML = ''; setTimeout(loadShot, 300); });
+$('#btnWebBack').onclick = () => webBusy('뒤로', async box => { webShowInfo(await api('/api/web/back', { method: 'POST', body: { serial: serial() } })); box.innerHTML = ''; refreshScreen(300); });
 $('#btnWebInfo').onclick = () => webBusy('확인 중', async box => { webShowInfo(await api('/api/web/info?' + sq())); box.innerHTML = ''; });
 $('#btnWebAnalyze').onclick = () => webBusy('페이지 분석 중', async box => {
   const a = await api('/api/web/analyze', { method: 'POST', body: { serial: serial() } });
@@ -272,7 +333,7 @@ $('#btnWebTest').onclick = () => webBusy('가져오는 중', async box => {
   const r = await api('/api/web/query', { method: 'POST', body });
   webLast = { ...body, result: r.result };
   box.innerHTML = renderWebResult(r.result);
-  if (body.mode === 'click') setTimeout(loadShot, 800);
+  if (body.mode === 'click') refreshScreen(800);
 });
 $('#webSel').onkeydown = e => { if (e.key === 'Enter') $('#btnWebTest').click(); };
 $('#btnWebBlock').onclick = () => {
@@ -353,6 +414,8 @@ $('#btnSettings').onclick = async () => {
   connectEvents();
   await refreshDevices();
   setInterval(refreshDevices, 15000);
-  if (serial()) loadShot();
+  // 기기가 있으면 실시간 화면을 바로 켬 (지원 안 되면 스크린샷)
+  if (serial()) (LiveMirror.supported() ? startLive() : loadShot());
+  $('#device').addEventListener('change', () => { if (live.running) startLive(); else loadShot(); setRecUi(); });
 })();
 window.addEventListener('resize', () => Blockly.svgResize(workspace));

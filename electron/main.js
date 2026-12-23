@@ -49,6 +49,7 @@ async function boot() {
   createWindow();
 }
 
+let startHidden = process.argv.includes('--hidden');
 function createWindow() {
   win = new BrowserWindow({
     width: 1400,
@@ -62,7 +63,8 @@ function createWindow() {
     webPreferences: { backgroundThrottling: false, spellcheck: false },
   });
   win.loadURL(`http://127.0.0.1:${port}/?app=1`);
-  win.once('ready-to-show', () => win.show());
+  // Windows 시작 시 자동 실행(--hidden)이면 트레이에만 두고 창은 띄우지 않음
+  win.once('ready-to-show', () => { if (startHidden) startHidden = false; else win.show(); });
 
   // 외부 링크는 기본 브라우저로
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -107,10 +109,11 @@ function createTray() {
 function updateTray() {
   if (!tray) return;
   const running = engine && engine.isRunning();
-  tray.setToolTip('ADB 블록 자동화' + (running ? ' - 실행 중' : ''));
+  const n = running && engine.listRuns ? engine.listRuns().length : 0;
+  tray.setToolTip('ADB 블록 자동화' + (running ? ` - 실행 중 ${n}개` : ''));
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '열기', click: showWindow },
-    { label: running ? '■ 자동화 중지' : '자동화 중지됨', enabled: !!running, click: () => engine.stopProgram() },
+    { label: running ? `■ 자동화 모두 중지 (${n}개)` : '자동화 중지됨', enabled: !!running, click: () => engine.stopProgram() },
     { type: 'separator' },
     { label: '종료', click: quit },
   ]));
@@ -144,6 +147,9 @@ function buildMenu() {
       { label: '실행', accelerator: 'F5', click: () => clickBtn('btnRun') },
       { label: '중지', accelerator: 'Shift+F5', click: () => clickBtn('btnStop') },
       { type: 'separator' },
+      { label: '실행 중인 목록', click: () => clickBtn('runState') },
+      { label: '예약 실행…', click: () => clickBtn('btnSchedule') },
+      { type: 'separator' },
       { label: '코드 보기', click: () => clickBtn('btnCode') },
       { label: '설정', click: () => clickBtn('btnSettings') },
     ] },
@@ -152,6 +158,10 @@ function buildMenu() {
       { label: '화면 캡처', accelerator: 'CmdOrCtrl+Shift+S', click: () => clickBtn('btnCapture') },
       { label: '화면 녹화 시작/정지', accelerator: 'CmdOrCtrl+Shift+R', click: () => clickBtn('btnRecord') },
       { label: '글자 인식 (OCR)', click: () => clickBtn('btnOcr') },
+      { label: '이미지 잘라내기 (이미지 찾기용)', click: () => clickBtn('btnCrop') },
+      { label: '동작 기록 (터치 → 블록)', click: () => clickBtn('btnMacro') },
+      { label: '파일 탐색기', click: () => send("openTab('files')") },
+      { label: '클립보드', click: () => clickBtn('btnClip') },
       { type: 'separator' },
       { label: '앱 목록 패널', click: () => clickBtn('btnDock') },
       { label: '무선 연결', click: () => clickBtn('btnWireless') },
@@ -168,6 +178,8 @@ function buildMenu() {
     { label: '도움말', submenu: [
       { label: '사용 방법', accelerator: 'F1', click: () => clickBtn('btnHelp') },
       { label: '처음 안내 다시 보기', click: () => send('showWelcome(true)') },
+      { label: '안드로이드 버전별 지원 기능', click: () => send("showHelp('compat')") },
+      { label: '업데이트 확인', click: () => send('checkUpdate(true)') },
       { type: 'separator' },
       { label: 'GitHub 페이지', click: () => shell.openExternal(REPO) },
       { label: '문제 신고', click: () => shell.openExternal(REPO + '/issues') },

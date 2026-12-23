@@ -1,6 +1,6 @@
 {
   "name": "adb-blocks",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "ADB 휴대폰 자동화를 블록 코딩으로",
   "main": "electron/main.js",
   "scripts": {

@@ -6,3 +6,6 @@ downloads/
 config.json
 dist/
 crawl/
+images/
+schedules.json
+tools/helper/out/

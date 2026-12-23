@@ -10,6 +10,11 @@ const engine = require('./lib/engine');
 const crawl = require('./lib/chrome');
 const mirror = require('./lib/mirror');
 const ocr = require('./lib/ocr');
+const IMG = require('./lib/image');
+const helper = require('./lib/helper');
+const notify = require('./lib/notify');
+const scheduler = require('./lib/scheduler');
+const PKG = require('./package.json');
 
 const PORT = Number(process.env.PORT) || 8787;
 adb.config.port = PORT;
@@ -42,6 +47,41 @@ function readBody(req) {
     req.on('end', () => { try { resolve(b ? JSON.parse(b) : {}); } catch (e) { reject(e); } });
   });
 }
+// 요청 본문을 그대로 파일로 받기 (파일 올리기용)
+function readRawTo(req, file) {
+  return new Promise((resolve, reject) => { const w = fs.createWriteStream(file); req.pipe(w); w.on('finish', resolve); w.on('error', reject); req.on('error', reject); });
+}
+// 휴대폰 'ls -l' 결과 해석 (toybox / 옛 toolbox 둘 다)
+function parseLs(out) {
+  const items = [];
+  for (const line of String(out).split('\n')) {
+    const m = /^([dlcbsp-][rwxsStT-]{9})\S*\s+(?:\d+\s+)?(\S+)\s+(\S+)\s+(?:(\d+)\s+)?(\d{4}-\d\d-\d\d \d\d:\d\d)\s+(.+)$/.exec(line.trim());
+    if (!m) continue;
+    let name = m[6], link = '';
+    if (m[1][0] === 'l' && name.includes(' -> ')) [name, link] = name.split(' -> ');
+    if (name === '.' || name === '..') continue;
+    items.push({ name, dir: m[1][0] === 'd', link: m[1][0] === 'l' ? link : '', size: Number(m[4] || 0), time: m[5], perm: m[1] });
+  }
+  return items.sort((a, b) => (b.dir || !!b.link) - (a.dir || !!a.link) || a.name.localeCompare(b.name));
+}
+// GitHub 최신 버전 확인 (6시간 캐시)
+let updCache = null;
+async function checkUpdate(force) {
+  if (!force && updCache && Date.now() - updCache.at < 6 * 3600e3) return updCache.r;
+  const r = await fetch('https://api.github.com/repos/kimkisoo0505/adb-blocks/releases/latest', { headers: { 'User-Agent': 'adb-blocks-update-check', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error('업데이트 확인 실패: ' + r.status);
+  const j = await r.json();
+  const latest = String(j.tag_name || '').replace(/^v/, '');
+  const num = v => v.split('.').map(Number);
+  const [a, b] = [num(latest), num(PKG.version)];
+  let newer = false;
+  for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) { newer = (a[i] || 0) > (b[i] || 0); break; } }
+  const asset = (j.assets || []).find(x => /\.exe$/i.test(x.name));
+  const res = { current: PKG.version, latest, newer, url: j.html_url, download: asset ? asset.browser_download_url : j.html_url, notes: String(j.body || '').slice(0, 3000) };
+  updCache = { at: Date.now(), r: res };
+  return res;
+}
+function electronApp() { try { return process.versions.electron ? require('electron').app : null; } catch (_) { return null; } }
 function serveFile(res, base, rel) {
   const p = path.normalize(path.join(base, rel));
   if (!p.startsWith(base)) return send(res, 403, { error: 'forbidden' });
@@ -166,6 +206,121 @@ async function handle(req, res) {
       return send(res, 200, { ok: true, dir });
     }
 
+    // ---------- 실행 관리 (여러 기기 · 여러 프로그램) ----------
+    if (p === '/api/runs') return send(res, 200, engine.listRuns());
+    if (p === '/api/device-info') {
+      const [sdk, release, model] = await Promise.all(['ro.build.version.sdk', 'ro.build.version.release', 'ro.product.model'].map(k => dev.prop(k).catch(() => '')));
+      return send(res, 200, { sdk: Number(sdk) || 0, release, model });
+    }
+
+    // ---------- 이미지 찾기 ----------
+    if (p === '/api/images') return send(res, 200, { dir: IMG.DIR, list: IMG.list() });
+    if (p === '/api/images/crop') {
+      const b = await readBody(req);
+      const shot = await dev.screenshotRaw();
+      const name = IMG.saveCrop(b.name || 'image', shot, b.x, b.y, b.w, b.h);
+      const test = IMG.find(shot, name, 0.8);
+      return send(res, 200, { name, test });
+    }
+    if (p === '/api/images/find') {
+      const t = Date.now();
+      const r = IMG.find(await dev.screenshotRaw(), q.name, Number(q.th) > 1 ? Number(q.th) / 100 : 0.8);
+      return send(res, 200, { ...(r || { found: false }), ms: Date.now() - t });
+    }
+    if (p === '/api/images/open-folder') { fs.mkdirSync(IMG.DIR, { recursive: true }); execFile(process.platform === 'win32' ? 'explorer' : 'xdg-open', [IMG.DIR], () => {}); return send(res, 200, { ok: true }); }
+    if (p.startsWith('/api/images/')) {
+      const name = decodeURIComponent(p.slice(12));
+      if (req.method === 'DELETE') { IMG.remove(name); return send(res, 200, { ok: true }); }
+      return send(res, 200, IMG.readPng(name), 'image/png');
+    }
+
+    // ---------- 클립보드 · 한글 입력 ----------
+    if (p === '/api/clip') {
+      if (req.method === 'POST') { const b = await readBody(req); await helper.clipSet(q.serial || '', String(b.text || '')); return send(res, 200, { ok: true }); }
+      return send(res, 200, { text: await helper.clipGet(q.serial || '') });
+    }
+    if (p === '/api/type') {
+      const b = await readBody(req), t = String(b.text || '');
+      if (/^[\x20-\x7e]*$/.test(t)) mirror.fastInput(q.serial || '', `input text ${adb.shq(t.replace(/ /g, '%s'))}`);
+      else await helper.typeUnicode(q.serial || '', t);
+      return send(res, 200, { ok: true });
+    }
+
+    // ---------- 휴대폰 파일 ----------
+    if (p.startsWith('/api/files/')) {
+      const norm = v => '/' + String(v || '/sdcard').split('/').filter(x => x && x !== '..' && x !== '.').join('/');
+      switch (p) {
+        case '/api/files/list': {
+          const dir = norm(q.path);
+          let out = await dev.shell(`ls -lA ${adb.shq(dir + '/')}`, { ignoreError: true, withErr: true });
+          if (/unknown option|invalid option/i.test(out)) out = await dev.shell(`ls -l ${adb.shq(dir + '/')}`, { ignoreError: true, withErr: true });
+          const items = parseLs(out);
+          const err = !items.length && /Permission denied|No such file|Not a directory/i.test(out) ? out.trim().split('\n').pop() : '';
+          return send(res, 200, { path: dir, items, error: err });
+        }
+        case '/api/files/get': {
+          const file = norm(q.path);
+          res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Content-Disposition': `${q.inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(path.posix.basename(file))}` });
+          const pr = adb.spawnAdb(dev.args(['exec-out', 'cat ' + adb.shq(file)]));
+          pr.stdout.pipe(res);
+          req.on('close', () => { try { pr.kill(); } catch (_) {} });
+          return;
+        }
+        case '/api/files/put': {
+          const dir = norm(q.path), name = path.basename(String(q.name || 'file'));
+          const tmp = path.join(require('os').tmpdir(), 'adbblocks_up_' + Date.now() + '_' + name.replace(/[^\w.\-]/g, '_'));
+          await readRawTo(req, tmp);
+          try { const out = await dev.adb(['push', tmp, dir + '/' + name], { timeout: 600000 }); return send(res, 200, { ok: true, out: String(out).trim() }); }
+          finally { fs.rmSync(tmp, { force: true }); }
+        }
+        case '/api/files/delete': {
+          const b = await readBody(req), t = norm(b.path);
+          if (t.split('/').length < 3) return send(res, 400, { error: '이 위치는 지울 수 없습니다' });
+          return send(res, 200, { out: await dev.shell(`rm -rf ${adb.shq(t)}`, { ignoreError: true, withErr: true }) });
+        }
+        case '/api/files/mkdir': {
+          const b = await readBody(req);
+          return send(res, 200, { out: await dev.shell(`mkdir -p ${adb.shq(norm(b.path))}`, { ignoreError: true, withErr: true }) });
+        }
+        case '/api/files/pull-to-pc': {
+          const b = await readBody(req), file = norm(b.path), dir = path.join(adb.DATA, 'downloads');
+          fs.mkdirSync(dir, { recursive: true });
+          const out = await dev.adb(['pull', file, dir], { timeout: 600000, ignoreError: true });
+          return send(res, 200, { out: String(out).trim(), dir });
+        }
+      }
+      return send(res, 404, { error: 'unknown api' });
+    }
+
+    // ---------- 예약 실행 ----------
+    if (p === '/api/schedules') {
+      if (req.method === 'POST') return send(res, 200, scheduler.upsert(await readBody(req)));
+      if (req.method === 'DELETE') { scheduler.remove(q.id); return send(res, 200, { ok: true }); }
+      return send(res, 200, scheduler.list());
+    }
+    if (p === '/api/schedules/run') return send(res, 200, { devices: await scheduler.runJob(q.id) });
+    if (p === '/api/schedules/stop') { scheduler.stopJob(q.id); return send(res, 200, { ok: true }); }
+    if (p === '/api/autostart') {
+      const app = electronApp();
+      if (!app || !app.isPackaged) return send(res, 200, { supported: false });
+      if (req.method === 'POST' && !remoteReq) { const b = await readBody(req); app.setLoginItemSettings({ openAtLogin: !!b.on, args: ['--hidden'] }); }
+      return send(res, 200, { supported: true, on: app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin });
+    }
+
+    // ---------- 메신저 알림 ----------
+    if (p === '/api/notify/test') {
+      const b = await readBody(req);
+      const cfg = remoteReq ? adb.config : { ...adb.config, ...(b.cfg || {}) };
+      const msg = '✅ ADB 블록 자동화 테스트 메시지입니다';
+      if (b.kind === 'telegram') await notify.telegram(msg, b.photo ? await dev.screenshotPng() : null, cfg);
+      else await notify.discord(msg, b.photo ? await dev.screenshotPng() : null, cfg);
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/notify/chats') { if (remoteReq) return send(res, 403, { error: '이 PC 에서만' }); const b = await readBody(req); return send(res, 200, await notify.telegramChats(b.token)); }
+
+    // ---------- 업데이트 확인 ----------
+    if (p === '/api/update') return send(res, 200, await checkUpdate(q.force === '1'));
+
     // ---------- 웹 크롤러 (휴대폰 크롬) ----------
     if (p.startsWith('/api/web/')) {
       const b = req.method === 'POST' ? await readBody(req) : q;
@@ -210,7 +365,7 @@ async function handle(req, res) {
     switch (p) {
       case '/api/events': {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-        res.write(`data: ${JSON.stringify({ type: 'status', running: engine.isRunning() })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: 'status', running: engine.isRunning(), runs: engine.listRuns() })}\n\n`);
         for (const ev of logHistory.slice(-50)) res.write(`data: ${JSON.stringify(ev)}\n\n`);
         clients.add(res);
         const ping = setInterval(() => res.write(': ping\n\n'), 20000);
@@ -222,9 +377,15 @@ async function handle(req, res) {
           const b = await readBody(req);
           if (b.adbPath !== undefined) adb.config.adbPath = b.adbPath;
           if (b.pollInterval) adb.config.pollInterval = Number(b.pollInterval);
+          for (const k of ['telegramToken', 'telegramChat', 'discordWebhook']) if (b[k] !== undefined) adb.config[k] = String(b[k]).trim();
           adb.saveConfig(); adb.resetAdbPath();
         }
-        return send(res, 200, { ...adb.config, resolved: adb.adbBin() });
+        {
+          const c = { ...adb.config, resolved: adb.adbBin() };
+          // 다른 PC 에는 비밀값을 보여 주지 않음
+          if (remoteReq) { delete c.remote; for (const k of ['telegramToken', 'discordWebhook']) if (c[k]) c[k] = '(설정됨)'; }
+          return send(res, 200, c);
+        }
       case '/api/setup-adb':
         return send(res, 200, { path: await setupAdb() });
       case '/api/devices':
@@ -280,14 +441,18 @@ async function handle(req, res) {
       }
       case '/api/run': {
         const b = await readBody(req);
-        engine.runProgram(String(b.code || ''), b.serial || '');
+        // serials: 여러 기기에 동시에 실행
+        const list = Array.isArray(b.serials) && b.serials.length ? b.serials : [b.serial || ''];
+        for (const s of list) engine.runProgram(String(b.code || ''), s, { name: b.name || '작업 공간' });
+        return send(res, 200, { ok: true, count: list.length });
+      }
+      case '/api/stop': {
+        const b = req.method === 'POST' ? await readBody(req).catch(() => ({})) : {};
+        engine.stopProgram(b.id || q.id || '');
         return send(res, 200, { ok: true });
       }
-      case '/api/stop':
-        engine.stopProgram();
-        return send(res, 200, { ok: true });
       case '/api/status':
-        return send(res, 200, { running: engine.isRunning() });
+        return send(res, 200, { running: engine.isRunning(), runs: engine.listRuns() });
       case '/api/projects':
         return send(res, 200, fs.readdirSync(PROJECTS).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)));
     }
@@ -382,6 +547,7 @@ function start(port = PORT, tries = 10) {
 // 앱이 켜질 때 원격 접속이 켜져 있으면 같이 시작
 async function startAll(port) {
   const p = await start(port);
+  scheduler.start();
   if (remoteCfg().enabled) startRemote().then(s => console.log('  다른 PC 접속: ' + s.urls.map(u => u.url).join(', '))).catch(e => console.error('  원격 접속 시작 실패: ' + e.message));
   return p;
 }

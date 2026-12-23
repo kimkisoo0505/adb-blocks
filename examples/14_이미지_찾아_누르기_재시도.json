@@ -1,0 +1,140 @@
+{
+ "blocks": {
+  "languageVersion": 0,
+  "blocks": [
+   {
+    "type": "trg_start",
+    "fields": {},
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "act_strict",
+       "fields": {
+        "ON": "true"
+       },
+       "inputs": {},
+       "next": {
+        "block": {
+         "type": "flow_try",
+         "inputs": {
+          "DO": {
+           "block": {
+            "type": "flow_retry",
+            "inputs": {
+             "TIMES": {
+              "shadow": {
+               "type": "math_number",
+               "fields": {
+                "NUM": 3
+               }
+              }
+             },
+             "SEC": {
+              "shadow": {
+               "type": "math_number",
+               "fields": {
+                "NUM": 2
+               }
+              }
+             },
+             "DO": {
+              "block": {
+               "type": "act_key",
+               "fields": {
+                "KEY": "HOME"
+               },
+               "inputs": {},
+               "next": {
+                "block": {
+                 "type": "act_wait",
+                 "fields": {},
+                 "inputs": {
+                  "A0": {
+                   "shadow": {
+                    "type": "math_number",
+                    "fields": {
+                     "NUM": 1
+                    }
+                   }
+                  }
+                 },
+                 "next": {
+                  "block": {
+                   "type": "img_tap",
+                   "fields": {
+                    "TH": "80"
+                   },
+                   "inputs": {
+                    "A0": {
+                     "shadow": {
+                      "type": "text",
+                      "fields": {
+                       "TEXT": "버튼1"
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            },
+            "next": {
+             "block": {
+              "type": "act_log",
+              "fields": {},
+              "inputs": {
+               "A0": {
+                "shadow": {
+                 "type": "text",
+                 "fields": {
+                  "TEXT": "✅ 이미지를 찾아 눌렀습니다"
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          },
+          "CATCH": {
+           "block": {
+            "type": "act_popup_pc",
+            "fields": {},
+            "inputs": {
+             "A0": {
+              "shadow": {
+               "type": "text",
+               "fields": {
+                "TEXT": "실패"
+               }
+              }
+             },
+             "A1": {
+              "shadow": {
+               "type": "text",
+               "fields": {
+                "TEXT": ""
+               }
+              },
+              "block": {
+               "type": "val_error"
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 30
+   }
+  ]
+ }
+}

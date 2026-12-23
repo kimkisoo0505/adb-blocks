@@ -149,3 +149,49 @@ body.noTips .tabHelp { display: none; }
 .row.tools #btnMediaFolder { flex: 0 0 auto; }
 .fgApp .acts button { flex: 1; white-space: nowrap; }
 .helpBody ul { list-style: disc; padding-left: 20px; } .helpBody ol { list-style: decimal; }
+
+/* ---- v1.3: 버전·여러 기기·동작 기록·이미지·키보드·파일·예약 ---- */
+.pill.click { cursor: pointer; }
+.pill.warn { background: #9a6700; }
+#verTag { cursor: pointer; white-space: nowrap; }
+#androidVer, #runTarget { max-width: 150px; }
+#log .tag { color: #79c0ff; }
+#btnMacro.on, #btnCrop.on { background: #cf222e !important; border-color: #cf222e !important; color: #fff; }
+.updBar { background: #1f6feb; color: #fff; padding: 6px 14px; font-size: 13px; display: flex; gap: 10px; align-items: center; }
+.updBar a { color: #fff; font-weight: bold; }
+.updBar button { margin-left: auto; background: transparent; border: 0; color: #fff; cursor: pointer; }
+.updBar.hidden { display: none; }
+#screenWrap { position: relative; outline: none; }
+#screenWrap.kbd { box-shadow: 0 0 0 2px #1f6feb inset; }
+#screenWrap.cropping canvas, #screenWrap.cropping img { cursor: crosshair; }
+#kbdSink { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; pointer-events: none; }
+.cropBox { position: absolute; display: none; border: 2px dashed #ff4d4f; background: rgba(255, 77, 79, .15); pointer-events: none; box-sizing: border-box; }
+.ocrBox.found { border-color: #2ea043; background: rgba(46, 160, 67, .25); border-width: 3px; }
+.imgThumb { max-width: 160px; max-height: 120px; border: 1px solid #555; display: block; margin: 4px 0; background: #000; }
+.imgGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.imgCard { border: 1px solid #ccc3; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 4px; align-items: center; text-align: center; }
+.imgCard img { max-width: 100%; max-height: 90px; background: #000; }
+.imgCard button { padding: 2px 6px; font-size: 12px; }
+.fsList { flex: 1; overflow: auto; min-height: 120px; border: 1px dashed transparent; border-radius: 6px; }
+.fsList.dropping { border-color: #1f6feb; background: rgba(31, 111, 235, .08); }
+.fsTable { width: 100%; }
+.fsTable tr { cursor: default; }
+.fsTable tr:hover { background: rgba(127, 127, 127, .12); }
+.fsTable .ic { width: 22px; }
+.fsTable .sz { width: 64px; }
+.fsTable .ac { width: 56px; }
+.fsTable { table-layout: fixed; }
+.fsTable .nm { width: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fsTable .sz, .fsTable .tm { white-space: nowrap; font-size: 11px; opacity: .75; }
+.fsTable .ac { white-space: nowrap; }
+.fsTable .ac button { padding: 1px 5px; font-size: 12px; }
+#tab-files.active { display: flex; flex-direction: column; }
+.compat td, .compat th { font-size: 12px; vertical-align: top; }
+.cNo { color: #cf222e; font-weight: bold; white-space: nowrap; }
+.cPart { color: #bf8700; font-weight: bold; white-space: nowrap; }
+.cOk { color: #1a7f37; white-space: nowrap; }
+label.day { display: inline-flex; align-items: center; margin-right: 6px; }
+.nowrap { white-space: nowrap; }
+.nowrap button { padding: 2px 6px; }
+.compat td:nth-child(2) { white-space: nowrap; }
+.modal label.chk { display: flex; gap: 8px; align-items: center; justify-content: flex-start; text-align: left; margin: 6px 0; } .modal label.chk input { width: auto; flex: none; margin: 0; }

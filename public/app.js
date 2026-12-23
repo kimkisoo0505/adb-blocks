@@ -50,6 +50,7 @@ workspace.addChangeListener(e => { if (!e.isUiEvent) localStorage.setItem(AUTOSA
 async function refreshDevices() {
   try {
     const list = await api('/api/devices');
+    window.devList = list;
     const sel = $('#device'), prev = sel.value;
     sel.innerHTML = '';
     if (!list.length) sel.innerHTML = '<option value="">기기 없음</option>';
@@ -63,6 +64,7 @@ async function refreshDevices() {
     const bad = list.find(d => d.state === 'unauthorized');
     if (bad) toast('휴대폰 화면에서 "USB 디버깅 허용"을 눌러주세요');
     showDeviceHelp(!list.length ? 'none' : bad && !list.some(d => d.state === 'device') ? 'auth' : '');
+    if (serial() !== updateDeviceSdk.last) updateDeviceSdk();
   } catch (e) {
     const r = await modal('ADB를 찾을 수 없습니다', `<p>${esc(e.message)}</p><p>Google 공식 platform-tools 를 자동으로 내려받아 설치할까요?</p>`, [{ text: '취소' }, { text: 'ADB 자동 설치', cls: 'primary', value: 1 }]);
     if (r) { toast('설치 중...'); await api('/api/setup-adb', { method: 'POST' }); toast('ADB 설치 완료'); refreshDevices(); }
@@ -112,14 +114,23 @@ $('#btnWireless').onclick = async () => {
 };
 
 // ---------- 실행 / 중지 ----------
-function setRunning(on) {
-  $('#btnRun').disabled = on; $('#btnStop').disabled = !on;
-  const p = $('#runState'); p.textContent = on ? '실행 중' : '대기'; p.classList.toggle('on', on);
+let runsNow = [];
+function setRunning(on, runs) {
+  runsNow = runs || (on ? runsNow : []);
+  $('#btnStop').disabled = !on;
+  const p = $('#runState'); p.textContent = on ? `실행 중 ${runsNow.length > 1 ? runsNow.length + '개' : ''}`.trim() : '대기'; p.classList.toggle('on', on);
+  if (window.onRunsChanged) onRunsChanged(runsNow);
 }
 $('#btnRun').onclick = async () => {
   const code = generateCode(workspace);
   if (!/A\.on\(/.test(code)) return modal('실행할 블록이 없습니다', '<p>⚡ 트리거 카테고리에서 <b>▶ 프로그램 시작할 때</b> 같은 트리거 블록을 놓고, 그 안에 동작 블록을 넣어주세요.</p>');
-  try { await api('/api/run', { method: 'POST', body: { code, serial: serial() } }); } catch (e) { toast(e.message); }
+  const t = $('#runTarget').value;
+  let serials = [serial()];
+  const ready = (window.devList || []).filter(d => d.state === 'device');
+  if (t === 'all') serials = ready.map(d => d.serial);
+  if (t === 'pick') serials = await pickDevices(ready);
+  if (!serials.length || serials[0] === undefined) return toast('실행할 기기가 없습니다');
+  try { await api('/api/run', { method: 'POST', body: { code, serial: serials[0], serials, name: $('#projName').value.trim() || '작업 공간' } }); if (serials.length > 1) toast(`${serials.length}대에서 실행합니다`); } catch (e) { toast(e.message); }
 };
 $('#btnStop').onclick = () => api('/api/stop', { method: 'POST' });
 $('#btnCode').onclick = () => modal('생성된 코드', `<pre>${esc(generateCode(workspace))}</pre>`);
@@ -129,7 +140,7 @@ function addLog(ev) {
   const el = document.createElement('div');
   el.className = ev.level || '';
   const t = new Date(ev.time || Date.now());
-  el.innerHTML = `<span class="t">${t.toTimeString().slice(0, 8)}</span> ${esc(ev.msg)}`;
+  el.innerHTML = `<span class="t">${t.toTimeString().slice(0, 8)}</span> ${logLabel(ev)}${esc(ev.msg)}`;
   const box = $('#log'); box.appendChild(el);
   while (box.children.length > 500) box.firstChild.remove();
   box.scrollTop = box.scrollHeight;
@@ -140,7 +151,7 @@ function connectEvents() {
   es.onmessage = m => {
     const ev = JSON.parse(m.data);
     if (ev.type === 'log') addLog(ev);
-    else if (ev.type === 'status') setRunning(ev.running);
+    else if (ev.type === 'status') setRunning(ev.running, ev.runs);
     else if (ev.type === 'popup') {
       modal(ev.title, `<p style="font-size:15px;white-space:pre-wrap">${esc(ev.msg)}</p>`);
       try { new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAAAAAP8A').play(); } catch (_) {}
@@ -152,11 +163,13 @@ function connectEvents() {
 if (!IS_APP && window.Notification && Notification.permission === 'default') Notification.requestPermission();
 
 // ---------- 사이드 탭 ----------
-document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('active', x === b));
-  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.id === 'tab-' + b.dataset.tab));
+function openTab(name) {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('active', x.dataset.tab === name));
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.id === 'tab-' + name));
   setTimeout(() => Blockly.svgResize(workspace), 0);
-});
+  if (name === 'files' && window.fsOpened !== serial()) fsLoad();
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => openTab(b.dataset.tab));
 
 // 화면 미리보기
 let shotBusy = false, lastUrl = null;
@@ -269,8 +282,9 @@ function imgCoords(e) {
 }
 const screenReady = () => (live.running ? $('#live').width > 0 : $('#screen').naturalWidth > 0);
 for (const id of ['#screen', '#live']) {
-  $(id).addEventListener('mousedown', e => { e.preventDefault(); clearOcrBoxes(); dragStart = { ...imgCoords(e), t: Date.now() }; });
-  $(id).addEventListener('mouseup', e => onScreenUp(e));
+  $(id).addEventListener('mousedown', e => { e.preventDefault(); clearOcrBoxes(); dragStart = { ...imgCoords(e), t: Date.now() }; if (cropMode) cropBegin(dragStart); });
+  $(id).addEventListener('mousemove', e => { if (cropMode && dragStart) cropMove(imgCoords(e)); });
+  $(id).addEventListener('mouseup', e => { if (cropMode && dragStart) { const st = dragStart; dragStart = null; return cropEnd(st, imgCoords(e)); } onScreenUp(e); focusKeyboard(); });
 }
 async function onScreenUp(e) {
   if (!dragStart || !screenReady()) return;
@@ -282,6 +296,7 @@ async function onScreenUp(e) {
   if ($('#clickMode').value === 'tap') {
     const body = isSwipe ? { type: 'swipe', x1: start.x, y1: start.y, x2: end.x, y2: end.y, ms: Math.min(1500, Math.max(120, held)) }
       : { type: 'tap', x: end.x, y: end.y, hold: held > 500 ? Math.min(3000, held) : 40 }; // 오래 누르면 길게 누르기
+    macroRecord(body);
     await api('/api/fast-input?' + sq(), { method: 'POST', body });
     refreshScreen(700);
     return;
@@ -322,6 +337,7 @@ function addBlock(type, values = {}, fields = {}, quiet) {
   return b;
 }
 document.querySelectorAll('.keys button').forEach(b => b.onclick = async () => {
+  macroRecord({ type: 'key', key: b.dataset.key });
   await api('/api/fast-input?' + sq(), { method: 'POST', body: { type: 'key', key: b.dataset.key } });
   refreshScreen(600);
 });
@@ -553,21 +569,25 @@ function remoteHtml(rs) {
     처음 켜면 Windows 방화벽 허용 창이 뜰 수 있습니다 → <b>개인 네트워크 허용</b>을 누르세요.</p>`;
 }
 $('#btnSettings').onclick = async () => {
-  const [c, rs] = await Promise.all([api('/api/config'), api('/api/remote').catch(() => ({ isRemote: true }))]);
+  const [c, rs, au] = await Promise.all([api('/api/config'), api('/api/remote').catch(() => ({ isRemote: true })), api('/api/autostart').catch(() => ({ supported: false }))]);
   const show = modal('⚙ 설정', `
     <h4>📱 ADB</h4>
     <label>ADB 경로 (비우면 자동 탐색)</label><input id="cfgAdb" value="${esc(c.adbPath)}" placeholder="C:\\platform-tools\\adb.exe" ${rs.isRemote ? 'disabled' : ''}>
     <p class="hint">현재 사용 중: ${esc(c.resolved)}</p>
     <label>트리거 감시 주기 (ms)</label><input id="cfgPoll" type="number" value="${c.pollInterval}" ${rs.isRemote ? 'disabled' : ''}>
     <p class="hint">트리거(앱 실행·밝기 등)를 몇 ms 마다 확인할지. 짧을수록 반응이 빠르지만 휴대폰 부담이 늘어납니다. 기본 1500</p>
+    <h4>📨 메신저 알림</h4>${messengerHtml(c, rs.isRemote)}
+    ${au.supported ? `<h4>🖥 시작</h4><label class="chk"><input type="checkbox" id="cfgAuto" ${au.on ? 'checked' : ''}> Windows 를 켤 때 자동으로 시작 (트레이에 조용히) — ⏰ 예약 실행에 필요</label>` : ''}
     <h4>🌐 원격 접속</h4>${remoteHtml(rs)}`,
     rs.isRemote ? [{ text: '닫기' }] : [{ text: 'ADB 다시 설치', value: 'setup' }, { text: '취소' }, { text: '저장', cls: 'primary', value: 'save' }]);
   // 모달 안 버튼
   document.querySelectorAll('.copyUrl').forEach(b => b.onclick = () => { navigator.clipboard.writeText(b.dataset.u); toast('복사됨: ' + b.dataset.u); });
+  bindMessenger();
   if ($('#rmGen')) $('#rmGen').onclick = () => { const a = new Uint8Array(6); crypto.getRandomValues(a); $('#rmPass').value = btoa(String.fromCharCode(...a)).replace(/[+/=]/g, '').slice(0, 8); };
   const r = await show;
   if (r === 'save') {
-    await api('/api/config', { method: 'POST', body: { adbPath: $('#cfgAdb').value.trim(), pollInterval: +$('#cfgPoll').value } });
+    await api('/api/config', { method: 'POST', body: { adbPath: $('#cfgAdb').value.trim(), pollInterval: +$('#cfgPoll').value, ...messengerValues() } });
+    if ($('#cfgAuto')) await api('/api/autostart', { method: 'POST', body: { on: $('#cfgAuto').checked } }).catch(() => {});
     try {
       const st = await api('/api/remote', { method: 'POST', body: { enabled: $('#rmOn').checked, port: +$('#rmPort').value, user: $('#rmUser').value, password: $('#rmPass').value } });
       if (st.running) {
@@ -594,7 +614,10 @@ $('#btnSettings').onclick = async () => {
   setInterval(refreshDevices, 15000);
   // 기기가 있으면 실시간 화면을 바로 켬 (지원 안 되면 스크린샷)
   if (serial()) (LiveMirror.supported() ? startLive() : loadShot());
-  $('#device').addEventListener('change', () => { if (live.running) startLive(); else loadShot(); setRecUi(); });
+  $('#device').addEventListener('change', () => { if (live.running) startLive(); else loadShot(); setRecUi(); updateDeviceSdk(); if (document.querySelector('#tab-files.active')) fsLoad(); });
+  Compat.watch(workspace);
+  initVersion();
+  setTimeout(() => checkUpdate(false), 4000);
 })();
 window.addEventListener('resize', () => Blockly.svgResize(workspace));
 

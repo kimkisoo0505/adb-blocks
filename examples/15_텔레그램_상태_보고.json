@@ -1,0 +1,71 @@
+{
+ "blocks": {
+  "languageVersion": 0,
+  "blocks": [
+   {
+    "type": "trg_start",
+    "fields": {},
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "msg_telegram",
+       "fields": {
+        "P": "true"
+       },
+       "inputs": {
+        "A0": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": ""
+          }
+         },
+         "block": {
+          "type": "text_join",
+          "extraState": {
+           "itemCount": 4
+          },
+          "inputs": {
+           "ADD0": {
+            "block": {
+             "type": "text",
+             "fields": {
+              "TEXT": "🔋 배터리 "
+             }
+            }
+           },
+           "ADD1": {
+            "block": {
+             "type": "val_battery",
+             "fields": {},
+             "inputs": {}
+            }
+           },
+           "ADD2": {
+            "block": {
+             "type": "text",
+             "fields": {
+              "TEXT": "% · 와이파이 "
+             }
+            }
+           },
+           "ADD3": {
+            "block": {
+             "type": "val_wifi",
+             "fields": {},
+             "inputs": {}
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 30
+   }
+  ]
+ }
+}

@@ -170,4 +170,30 @@ save('13_웹_글자_감시', [
     B('act_popup_pc', {}, { A0: T('재입고!'), A1: join(B('trg_event', { K: 'value' })) }),
   ], 30, 30),
 ]);
+// 14: 이미지 찾기 + 다시 시도 + 오류 처리
+const stmts = list => ({ block: chain(list) });
+save('14_이미지_찾아_누르기_재시도', [
+  hat('trg_start', {}, [
+    B('act_strict', { ON: 'true' }),
+    { type: 'flow_try', inputs: {
+      DO: stmts([
+        { type: 'flow_retry', inputs: { TIMES: N(3), SEC: N(2), DO: stmts([
+          B('act_key', { KEY: 'HOME' }),
+          B('act_wait', {}, { A0: N(1) }),
+          B('img_tap', { TH: '80' }, { A0: T('버튼1') }),
+        ]) } },
+        B('act_log', {}, { A0: T('✅ 이미지를 찾아 눌렀습니다') }),
+      ]),
+      CATCH: stmts([
+        B('act_popup_pc', {}, { A0: T('실패'), A1: VB({ type: 'val_error' }) }),
+      ]),
+    } },
+  ], 30, 30),
+]);
+// 15: 매일 아침 휴대폰 상태를 텔레그램으로 (⏰ 예약과 함께)
+save('15_텔레그램_상태_보고', [
+  hat('trg_start', {}, [
+    B('msg_telegram', { P: 'true' }, { A0: join('🔋 배터리 ', B('val_battery'), '% · 와이파이 ', B('val_wifi')) }),
+  ], 30, 30),
+]);
 console.log('examples 생성 완료:', fs.readdirSync(out).join(', '));

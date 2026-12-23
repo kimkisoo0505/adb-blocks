@@ -75,6 +75,7 @@
   block('trigger', 'trg_pixel', '화면 좌표 x %1 y %2 의 색이 %3 (허용오차 %4) 일 때', [['n', 'X', 100], ['n', 'Y', 200], ['f', 'COLOR', '#ffffff'], ['n', 'TOL', 20]], 'hat', hat('pixel', b => `{x: ${F(b, 'X')}, y: ${F(b, 'Y')}, color: ${q(F(b, 'COLOR'))}, tol: ${F(b, 'TOL')}}`));
   block('trigger', 'trg_ocr_text', '🔤 화면 글자 인식(OCR)으로 %1 이(가) 보이면', [['f', 'TEXT', '승리']], 'hat', hat('ocr_text', b => `{text: ${q(F(b, 'TEXT'))}}`), '스크린샷 글자 인식으로 확인 (약 3초마다). 게임·이미지 속 글자도 됩니다. 트리거 값 x, y = 글자 위치');
   block('trigger', 'trg_web_text', '🌐 크롬 페이지에 글자 %1 이(가) 나타나면', [['f', 'TEXT', '재입고']], 'hat', hat('web_text', b => `{text: ${q(F(b, 'TEXT'))}}`), '휴대폰 크롬이 앞 화면일 때 페이지 내용을 확인합니다. 트리거 값: 페이지 주소, 제목');
+  block('trigger', 'trg_image', '🖼 화면에 이미지 %1 이(가) 보이면 (일치도 %2)', [['f', 'NAME', '버튼'], ['d', 'TH', [['보통 (80%)', '80'], ['느슨 (70%)', '70'], ['엄격 (90%)', '90'], ['아주 엄격 (95%)', '95']]]], 'hat', hat('image', b => `{name: ${q(F(b, 'NAME'))}, th: ${F(b, 'TH')}}`), '화면 탭의 ✂ 이미지 잘라내기로 저장한 그림이 화면에 나타나면 실행 (약 2초마다). 트리거 값 x, y = 그림 가운데');
   label('trigger', '🔋 상태');
   block('trigger', 'trg_battery', '배터리 %1 %2 % 일 때', [['d', 'OP', OPS], ['n', 'VAL', 20]], 'hat', hat('battery', b => `{op: '${F(b, 'OP')}', value: ${F(b, 'VAL')}}`));
   block('trigger', 'trg_charging', '충전기가 %1 때', [['d', 'STATE', [['연결되었을', 'on'], ['분리되었을', 'off']]]], 'hat', hat('charging', b => `{state: '${F(b, 'STATE')}'}`));
@@ -93,6 +94,9 @@
   block('popup', 'act_popup_phone', '📱 휴대폰 전체화면 메시지 %1', [['T', '물 마실 시간!']], 'stmt', b => stmt(`await A.toastBrowser(${V(b, 'A0')});`), '휴대폰 브라우저로 큰 글씨 메시지를 띄웁니다');
   block('popup', 'act_vibrate', '진동 %1 ms', [['N', 500]], 'stmt', b => stmt(`await A.vibrate(${V(b, 'A0', 500)});`));
   block('popup', 'act_log', '📝 로그 출력 %1', [['T', '메시지']], 'stmt', b => stmt(`await A.log(${V(b, 'A0')});`));
+  label('popup', '📨 메신저로 보내기');
+  block('popup', 'msg_telegram', '✈ 텔레그램으로 %1 보내기 %2', [['T', '작업 완료!'], ['d', 'P', [['', 'false'], ['+ 화면 캡처', 'true']]]], 'stmt', b => stmt(`await A.telegram(${V(b, 'A0')}, ${F(b, 'P')});`), '⚙ 설정 → 메신저 알림에서 봇 토큰과 채팅 ID 를 먼저 넣으세요. 화면 캡처를 붙이면 휴대폰 화면 사진도 함께 보냅니다');
+  block('popup', 'msg_discord', '💬 디스코드로 %1 보내기 %2', [['T', '작업 완료!'], ['d', 'P', [['', 'false'], ['+ 화면 캡처', 'true']]]], 'stmt', b => stmt(`await A.discord(${V(b, 'A0')}, ${F(b, 'P')});`), '⚙ 설정 → 메신저 알림에서 디스코드 웹훅 주소를 먼저 넣으세요');
 
   // =============== 앱 ===============
   block('app', 'act_launch', '앱 열기 %1', [['T', 'com.android.chrome']], 'stmt', b => stmt(`await A.launchApp(${V(b, 'A0')});`), '패키지 이름으로 앱 실행 (오른쪽 "앱 목록" 탭 참고)');
@@ -119,11 +123,15 @@
   block('input', 'act_longpress', '길게 누르기 x %1 y %2 시간 %3 ms', [['N', 540], ['N', 1200], ['N', 1000]], 'stmt', b => stmt(`await A.longPress(${V(b, 'A0', 0)}, ${V(b, 'A1', 0)}, ${V(b, 'A2', 1000)});`));
   block('input', 'act_swipe', '스와이프 (%1, %2) → (%3, %4) %5 ms', [['N', 540], ['N', 1600], ['N', 540], ['N', 600], ['N', 300]], 'stmt', b => stmt(`await A.swipe(${V(b, 'A0', 0)}, ${V(b, 'A1', 0)}, ${V(b, 'A2', 0)}, ${V(b, 'A3', 0)}, ${V(b, 'A4', 300)});`));
   block('input', 'act_swipedir', '화면 %1 쓸기', [['d', 'DIR', [['위로', 'UP'], ['아래로', 'DOWN'], ['왼쪽으로', 'LEFT'], ['오른쪽으로', 'RIGHT']]]], 'stmt', b => stmt(`await A.swipeDir('${F(b, 'DIR')}');`));
-  block('input', 'act_text', '⌨ 글자 입력 %1', [['T', 'hello']], 'stmt', b => stmt(`await A.text(${V(b, 'A0')});`), '영문/숫자는 바로 입력. 한글은 ADBKeyBoard 앱 필요');
+  block('input', 'act_text', '⌨ 글자 입력 %1', [['T', 'hello']], 'stmt', b => stmt(`await A.text(${V(b, 'A0')});`), '영문·숫자·한글 모두 됩니다 (한글은 Android 7+, 클립보드 붙여넣기 방식). 입력칸을 먼저 눌러 두세요');
   block('input', 'act_key', '버튼 누르기 %1', [['d', 'KEY', [['홈', 'HOME'], ['뒤로', 'BACK'], ['최근 앱', 'APP_SWITCH'], ['전원', 'POWER'], ['볼륨 +', 'VOLUME_UP'], ['볼륨 -', 'VOLUME_DOWN'], ['음소거', 'VOLUME_MUTE'], ['엔터', 'ENTER'], ['지우기(백스페이스)', 'DEL'], ['탭', 'TAB'], ['스페이스', 'SPACE'], ['메뉴', 'MENU'], ['검색', 'SEARCH'], ['카메라', 'CAMERA'], ['알림창 열기', 'NOTIFICATION'], ['스크린샷', 'SCREENSHOT'], ['어시스턴트', 'ASSIST'], ['밝기 +', 'BRIGHTNESS_UP'], ['밝기 -', 'BRIGHTNESS_DOWN'], ['방향키 위', 'DPAD_UP'], ['방향키 아래', 'DPAD_DOWN'], ['방향키 왼쪽', 'DPAD_LEFT'], ['방향키 오른쪽', 'DPAD_RIGHT'], ['붙여넣기', 'PASTE'], ['복사', 'COPY'], ['ESC', 'ESCAPE']]]], 'stmt', b => stmt(`await A.key('${F(b, 'KEY')}');`));
   block('input', 'act_keylong', '버튼 길게 누르기 %1', [['d', 'KEY', [['전원', 'POWER'], ['홈', 'HOME'], ['뒤로', 'BACK']]]], 'stmt', b => stmt(`await A.keyLong('${F(b, 'KEY')}');`));
   block('input', 'act_keycode', '키코드 보내기 %1', [['N', 66]], 'stmt', b => stmt(`await A.key(${V(b, 'A0', 0)});`), 'Android KeyEvent 숫자 코드');
   block('input', 'act_notif_panel', '%1', [['d', 'M', [['알림창 내리기', 'cmd statusbar expand-notifications'], ['빠른 설정 내리기', 'cmd statusbar expand-settings'], ['상단바 닫기', 'cmd statusbar collapse']]]], 'stmt', b => stmt(`await A.shell(${q(F(b, 'M'))});`));
+  label('input', '📋 클립보드');
+  block('input', 'act_clip_set', '📋 휴대폰 클립보드에 %1 복사', [['T', '복사할 글자']], 'stmt', b => stmt(`await A.clipSet(${V(b, 'A0')});`), '한글도 됩니다. 붙여넣기 블록이나 휴대폰에서 길게 눌러 붙여넣기');
+  block('input', 'val_clip_get', '📋 휴대폰 클립보드 글자', [], 'str', b => val('(await A.clipGet())'), '휴대폰에서 복사한 글자를 읽어 옵니다');
+  block('input', 'act_paste', '📋 붙여넣기 (입력칸에)', [], 'stmt', b => stmt('await A.paste();'), '지금 커서가 있는 입력칸에 클립보드 내용을 붙여넣습니다 (Android 7+)');
 
   // =============== 화면 요소 (UI 자동화) ===============
   const BY = [['글자', 'text'], ['리소스 ID', 'id'], ['설명(content-desc)', 'desc'], ['아무거나', 'any']];
@@ -143,6 +151,11 @@
   block('ui', 'ocr_pos', '🔤 찾은 글자 위치 %1', [['d', 'K', [['x', 'x'], ['y', 'y'], ['글자', 'text']]]], 'any', b => [`A.ocrPos('${F(b, 'K')}')`, O.FUNCTION_CALL], '마지막으로 찾은(보이는가/누르기/기다리기) 글자의 가운데 좌표');
   block('ui', 'ocr_read', '🔤 화면 글자 모두 읽기 (OCR) 영역 x %1 y %2 너비 %3 높이 %4', [['N', 0], ['N', 0], ['N', 0], ['N', 0]], 'str', b => val(`(await A.ocrRead(${V(b, 'A0', 0)}, ${V(b, 'A1', 0)}, ${V(b, 'A2', 0)}, ${V(b, 'A3', 0)}))`), '너비·높이를 0 으로 두면 화면 전체. 화면 탭에서 "🔤 글자 인식"으로 위치를 확인할 수 있습니다');
   block('ui', 'ocr_file', '🔤 이미지 파일 %1 의 글자 읽기', [['T', 'screenshots/shot.png']], 'str', b => val(`(await A.ocrFile(${V(b, 'A0')}))`), '문서\\ADB 블록 자동화 기준 경로 또는 전체 경로');
+  label('ui', '🖼 이미지 찾기');
+  block('ui', 'img_tap', '🖼 화면에서 이미지 %1 을(를) 찾아 누르기 (일치도 %2)', [['T', '버튼'], ['d', 'TH', [['보통 (80%)', '80'], ['느슨 (70%)', '70'], ['엄격 (90%)', '90'], ['아주 엄격 (95%)', '95']]]], 'stmt', b => stmt(`await A.imgTap(${V(b, 'A0')}, ${F(b, 'TH')});`), '화면 탭의 ✂ 이미지 잘라내기로 저장한 그림을 화면에서 찾아 그 가운데를 누릅니다. 위치가 바뀌어도 찾습니다');
+  block('ui', 'img_find', '🖼 화면에 이미지 %1 이(가) 보이는가 (일치도 %2)', [['T', '버튼'], ['d', 'TH', [['보통 (80%)', '80'], ['느슨 (70%)', '70'], ['엄격 (90%)', '90'], ['아주 엄격 (95%)', '95']]]], 'bool', b => val(`(await A.imgFind(${V(b, 'A0')}, ${F(b, 'TH')}))`), '찾으면 참. 찾은 위치는 \'찾은 이미지의 x/y\' 블록으로');
+  block('ui', 'img_wait', '🖼 이미지 %1 이(가) 보일 때까지 최대 %2 초 기다리기', [['T', '버튼'], ['N', 10]], 'bool', b => val(`(await A.imgWait(${V(b, 'A0')}, ${V(b, 'A1', 10)}, 80))`), '보이면 참, 시간이 지나면 거짓');
+  block('ui', 'img_pos', '찾은 이미지의 %1', [['d', 'K', [['x', 'x'], ['y', 'y'], ['일치도(%)', 'score']]]], 'num', b => [`A.imgPos('${F(b, 'K')}')`, O.FUNCTION_CALL], '마지막으로 찾은 이미지의 가운데 좌표');
 
   // =============== 화면 / 전원 ===============
   block('screen', 'act_wake', '화면 켜기', [], 'stmt', b => stmt('await A.wake();'));
@@ -259,8 +272,19 @@
   block('flow', 'act_wait_random2', '⏳ %1 ~ %2 초 사이 랜덤 대기', [['N', 1], ['N', 3]], 'stmt', b => stmt(`await A.waitRandom(${V(b, 'A0', 1)}, ${V(b, 'A1', 3)});`));
   block('flow', 'act_wait_until', '%1 이(가) 참이 될 때까지 기다리기', [['B']], 'stmt', b => stmt(`while (!(${V(b, 'A0', 'false')})) { await A.waitMs(500); }`));
   block('flow', 'act_stop', '⏹ 프로그램 중지', [], 'stmt', b => stmt('await A.stop();'));
+  label('flow', '🛡 오류 처리');
+  defs.push({ type: 'flow_try', message0: '🛡 시도하기 %1 %2', args0: [{ type: 'input_dummy' }, { type: 'input_statement', name: 'DO' }], message1: '⚠ 오류가 나면 %1', args1: [{ type: 'input_statement', name: 'CATCH' }], previousStatement: null, nextStatement: null, colour: COLORS.flow, tooltip: '안쪽 블록에서 오류가 나도 프로그램이 멈추지 않고 \'오류가 나면\' 쪽을 실행합니다. 오류 내용은 \'오류 내용\' 블록으로' });
+  G.forBlock['flow_try'] = b => `try {\n${body(b)}} catch (__e) {\n  if (__e && __e.stop) throw __e;\n  A.setError(__e);\n${G.statementToCode(b, 'CATCH')}}\n`;
+  toolbox.flow.push({ kind: 'block', type: 'flow_try' });
+  defs.push({ type: 'flow_retry', message0: '🔁 실패하면 %1 번까지 다시 시도 (간격 %2 초) %3 %4', args0: [{ type: 'input_value', name: 'TIMES', check: ['Number', 'String'] }, { type: 'input_value', name: 'SEC', check: ['Number', 'String'] }, { type: 'input_dummy' }, { type: 'input_statement', name: 'DO' }], inputsInline: true, previousStatement: null, nextStatement: null, colour: COLORS.flow, tooltip: '안쪽 블록이 오류로 실패하면 잠시 기다렸다가 처음부터 다시 실행합니다. 끝까지 실패하면 오류를 냅니다' });
+  G.forBlock['flow_retry'] = b => `await A.retry(${V(b, 'TIMES', 3)}, ${V(b, 'SEC', 1)}, async () => {\n${body(b)}});\n`;
+  toolbox.flow.push({ kind: 'block', type: 'flow_retry', inputs: { TIMES: S.num(3), SEC: S.num(1) } });
+  block('flow', 'act_strict', '찾지 못하면 오류로 처리 %1', [['d', 'ON', ON_OFF]], 'stmt', b => stmt(`A.strictMode(${F(b, 'ON')});`), '켜면 글자·요소·이미지를 못 찾았을 때 경고만 하지 않고 오류를 냅니다. 다시 시도·시도하기 블록과 같이 쓰세요');
+  block('flow', 'act_fail', '❗ 오류 내기 %1', [['T', '원하는 화면이 아닙니다']], 'stmt', b => stmt(`await A.fail(${V(b, 'A0')});`), '직접 오류를 냅니다. 시도하기 블록의 \'오류가 나면\' 쪽으로 넘어갑니다');
+  block('flow', 'val_error', '오류 내용', [], 'str', b => ['A.lastError()', O.FUNCTION_CALL], '마지막으로 잡은 오류 메시지');
 
   Blockly.common.defineBlocksWithJsonArray(defs);
+  window.BLOCK_TEXT = Object.fromEntries(defs.map(d => [d.type, (d.message0 + (d.message1 && d.message1 !== '%1' ? ' ' + d.message1 : '')).replace(/%\d/g, '…').replace(/\s+/g, ' ').trim()]));
   // 시작 블록 모자 모양
   for (const d of defs) if (d.hat) { const t = d.type; const orig = Blockly.Blocks[t].init; Blockly.Blocks[t].init = function () { orig.call(this); this.hat = 'cap'; }; }
 

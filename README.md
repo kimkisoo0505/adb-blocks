@@ -3,6 +3,18 @@
 PC에 연결한 안드로이드 휴대폰을 **블록 코딩**으로 자동화하는 앱입니다.
 "앱이 실행되면 → 팝업 띄우기", "어두워지면 → 밝기 낮추기" 같은 자동화를 블록을 끼워 맞춰 만들 수 있습니다.
 
+## 내려받기
+
+[Node.js](https://nodejs.org) 18 이상이 필요합니다.
+
+```
+git clone https://github.com/kimkisoo0505/adb-blocks.git
+cd adb-blocks
+npm install
+```
+
+또는 GitHub 페이지에서 **Code → Download ZIP** 으로 받아 압축을 풉니다.
+
 ## 실행 방법
 
 1. `start.bat` 을 더블클릭합니다. (또는 `npm start`)

@@ -1,0 +1,235 @@
+{
+ "blocks": {
+  "languageVersion": 0,
+  "blocks": [
+   {
+    "type": "trg_start",
+    "fields": {},
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "web_open",
+       "fields": {
+        "NEW": "false"
+       },
+       "inputs": {
+        "A0": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": "https://news.ycombinator.com"
+          }
+         }
+        }
+       },
+       "next": {
+        "block": {
+         "type": "act_log",
+         "fields": {},
+         "inputs": {
+          "A0": {
+           "shadow": {
+            "type": "text",
+            "fields": {
+             "TEXT": ""
+            }
+           },
+           "block": {
+            "type": "text_join",
+            "extraState": {
+             "itemCount": 2
+            },
+            "inputs": {
+             "ADD0": {
+              "block": {
+               "type": "text",
+               "fields": {
+                "TEXT": "페이지: "
+               }
+              }
+             },
+             "ADD1": {
+              "block": {
+               "type": "web_info",
+               "fields": {
+                "K": "webTitle"
+               },
+               "inputs": {}
+              }
+             }
+            }
+           }
+          }
+         },
+         "next": {
+          "block": {
+           "type": "save_csv",
+           "fields": {
+            "M": "false"
+           },
+           "inputs": {
+            "A0": {
+             "shadow": {
+              "type": "text",
+              "fields": {
+               "TEXT": "해커뉴스.csv"
+              }
+             }
+            },
+            "A1": {
+             "shadow": {
+              "type": "text",
+              "fields": {
+               "TEXT": ""
+              }
+             },
+             "block": {
+              "type": "web_rows",
+              "fields": {},
+              "inputs": {
+               "A0": {
+                "shadow": {
+                 "type": "text",
+                 "fields": {
+                  "TEXT": ".athing"
+                 }
+                }
+               },
+               "A1": {
+                "shadow": {
+                 "type": "text",
+                 "fields": {
+                  "TEXT": ".rank | .titleline > a | .titleline > a@href"
+                 }
+                }
+               }
+              }
+             }
+            },
+            "A2": {
+             "shadow": {
+              "type": "text",
+              "fields": {
+               "TEXT": "순위, 제목, 링크"
+              }
+             }
+            }
+           },
+           "next": {
+            "block": {
+             "type": "web_click_text",
+             "fields": {},
+             "inputs": {
+              "A0": {
+               "shadow": {
+                "type": "text",
+                "fields": {
+                 "TEXT": "More"
+                }
+               }
+              }
+             },
+             "next": {
+              "block": {
+               "type": "web_nav",
+               "fields": {
+                "M": "load"
+               },
+               "inputs": {},
+               "next": {
+                "block": {
+                 "type": "save_csv",
+                 "fields": {
+                  "M": "true"
+                 },
+                 "inputs": {
+                  "A0": {
+                   "shadow": {
+                    "type": "text",
+                    "fields": {
+                     "TEXT": "해커뉴스.csv"
+                    }
+                   }
+                  },
+                  "A1": {
+                   "shadow": {
+                    "type": "text",
+                    "fields": {
+                     "TEXT": ""
+                    }
+                   },
+                   "block": {
+                    "type": "web_rows",
+                    "fields": {},
+                    "inputs": {
+                     "A0": {
+                      "shadow": {
+                       "type": "text",
+                       "fields": {
+                        "TEXT": ".athing"
+                       }
+                      }
+                     },
+                     "A1": {
+                      "shadow": {
+                       "type": "text",
+                       "fields": {
+                        "TEXT": ".rank | .titleline > a | .titleline > a@href"
+                       }
+                      }
+                     }
+                    }
+                   }
+                  },
+                  "A2": {
+                   "shadow": {
+                    "type": "text",
+                    "fields": {
+                     "TEXT": "순위, 제목, 링크"
+                    }
+                   }
+                  }
+                 },
+                 "next": {
+                  "block": {
+                   "type": "act_popup_pc",
+                   "fields": {},
+                   "inputs": {
+                    "A0": {
+                     "shadow": {
+                      "type": "text",
+                      "fields": {
+                       "TEXT": "크롤링 완료"
+                      }
+                     }
+                    },
+                    "A1": {
+                     "shadow": {
+                      "type": "text",
+                      "fields": {
+                       "TEXT": "crawl 폴더의 해커뉴스.csv 를 열어 보세요 (1~2페이지)"
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 30
+   }
+  ]
+ }
+}

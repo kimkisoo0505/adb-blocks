@@ -1,0 +1,166 @@
+{
+ "blocks": {
+  "languageVersion": 0,
+  "blocks": [
+   {
+    "type": "trg_start",
+    "fields": {},
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "web_open",
+       "fields": {
+        "NEW": "false"
+       },
+       "inputs": {
+        "A0": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": "https://ko.m.wikipedia.org/wiki/안드로이드_(운영_체제)"
+          }
+         }
+        }
+       },
+       "next": {
+        "block": {
+         "type": "save_json",
+         "fields": {},
+         "inputs": {
+          "A0": {
+           "shadow": {
+            "type": "text",
+            "fields": {
+             "TEXT": "페이지_분석.json"
+            }
+           }
+          },
+          "A1": {
+           "shadow": {
+            "type": "text",
+            "fields": {
+             "TEXT": ""
+            }
+           },
+           "block": {
+            "type": "web_analyze",
+            "fields": {},
+            "inputs": {}
+           }
+          }
+         },
+         "next": {
+          "block": {
+           "type": "act_log",
+           "fields": {},
+           "inputs": {
+            "A0": {
+             "shadow": {
+              "type": "text",
+              "fields": {
+               "TEXT": ""
+              }
+             },
+             "block": {
+              "type": "text_join",
+              "extraState": {
+               "itemCount": 2
+              },
+              "inputs": {
+               "ADD0": {
+                "block": {
+                 "type": "text",
+                 "fields": {
+                  "TEXT": "첫 문단: "
+                 }
+                }
+               },
+               "ADD1": {
+                "block": {
+                 "type": "web_get",
+                 "fields": {},
+                 "inputs": {
+                  "A0": {
+                   "shadow": {
+                    "type": "text",
+                    "fields": {
+                     "TEXT": "#mw-content-text p:not(.mw-empty-elt)"
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           },
+           "next": {
+            "block": {
+             "type": "save_csv",
+             "fields": {
+              "M": "false"
+             },
+             "inputs": {
+              "A0": {
+               "shadow": {
+                "type": "text",
+                "fields": {
+                 "TEXT": "위키_링크.csv"
+                }
+               }
+              },
+              "A1": {
+               "shadow": {
+                "type": "text",
+                "fields": {
+                 "TEXT": ""
+                }
+               },
+               "block": {
+                "type": "web_rows",
+                "fields": {},
+                "inputs": {
+                 "A0": {
+                  "shadow": {
+                   "type": "text",
+                   "fields": {
+                    "TEXT": "#mw-content-text p a"
+                   }
+                  }
+                 },
+                 "A1": {
+                  "shadow": {
+                   "type": "text",
+                   "fields": {
+                    "TEXT": "@text | @href"
+                   }
+                  }
+                 }
+                }
+               }
+              },
+              "A2": {
+               "shadow": {
+                "type": "text",
+                "fields": {
+                 "TEXT": "글자, 주소"
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 30
+   }
+  ]
+ }
+}

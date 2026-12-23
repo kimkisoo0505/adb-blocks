@@ -1,0 +1,99 @@
+{
+ "blocks": {
+  "languageVersion": 0,
+  "blocks": [
+   {
+    "type": "trg_web_text",
+    "fields": {
+     "TEXT": "재입고"
+    },
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "act_notify",
+       "fields": {},
+       "inputs": {
+        "A0": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": "🛒 재입고 알림"
+          }
+         }
+        },
+        "A1": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": ""
+          }
+         },
+         "block": {
+          "type": "text_join",
+          "extraState": {
+           "itemCount": 1
+          },
+          "inputs": {
+           "ADD0": {
+            "block": {
+             "type": "trg_event",
+             "fields": {
+              "K": "title"
+             },
+             "inputs": {}
+            }
+           }
+          }
+         }
+        }
+       },
+       "next": {
+        "block": {
+         "type": "act_popup_pc",
+         "fields": {},
+         "inputs": {
+          "A0": {
+           "shadow": {
+            "type": "text",
+            "fields": {
+             "TEXT": "재입고!"
+            }
+           }
+          },
+          "A1": {
+           "shadow": {
+            "type": "text",
+            "fields": {
+             "TEXT": ""
+            }
+           },
+           "block": {
+            "type": "text_join",
+            "extraState": {
+             "itemCount": 1
+            },
+            "inputs": {
+             "ADD0": {
+              "block": {
+               "type": "trg_event",
+               "fields": {
+                "K": "value"
+               },
+               "inputs": {}
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 30
+   }
+  ]
+ }
+}

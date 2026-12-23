@@ -131,4 +131,43 @@ save('10_조건문_활용', [
     } },
   ], 30, 30),
 ]);
+// 값 블록을 텍스트 칸에 끼우기
+const VB = block => ({ shadow: { type: 'text', fields: { TEXT: '' } }, block });
+const join = (...parts) => VB({ type: 'text_join', extraState: { itemCount: parts.length }, inputs: Object.fromEntries(parts.map((p, i) => ['ADD' + i, typeof p === 'string' ? { block: { type: 'text', fields: { TEXT: p } } } : { block: p }])) });
+
+save('11_웹_크롤링_저장', [
+  hat('trg_start', {}, [
+    B('web_open', { NEW: 'false' }, { A0: T('https://news.ycombinator.com') }),
+    B('act_log', {}, { A0: join('페이지: ', B('web_info', { K: 'webTitle' })) }),
+    B('save_csv', { M: 'false' }, {
+      A0: T('해커뉴스.csv'),
+      A1: VB(B('web_rows', {}, { A0: T('.athing'), A1: T('.rank | .titleline > a | .titleline > a@href') })),
+      A2: T('순위, 제목, 링크'),
+    }),
+    B('web_click_text', {}, { A0: T('More') }),
+    B('web_nav', { M: 'load' }),
+    B('save_csv', { M: 'true' }, {
+      A0: T('해커뉴스.csv'),
+      A1: VB(B('web_rows', {}, { A0: T('.athing'), A1: T('.rank | .titleline > a | .titleline > a@href') })),
+      A2: T('순위, 제목, 링크'),
+    }),
+    B('act_popup_pc', {}, { A0: T('크롤링 완료'), A1: T('crawl 폴더의 해커뉴스.csv 를 열어 보세요 (1~2페이지)') }),
+  ], 30, 30),
+]);
+
+save('12_웹페이지_분석', [
+  hat('trg_start', {}, [
+    B('web_open', { NEW: 'false' }, { A0: T('https://ko.m.wikipedia.org/wiki/안드로이드_(운영_체제)') }),
+    B('save_json', {}, { A0: T('페이지_분석.json'), A1: VB(B('web_analyze')) }),
+    B('act_log', {}, { A0: join('첫 문단: ', B('web_get', {}, { A0: T('#mw-content-text p:not(.mw-empty-elt)') })) }),
+    B('save_csv', { M: 'false' }, { A0: T('위키_링크.csv'), A1: VB(B('web_rows', {}, { A0: T('#mw-content-text p a'), A1: T('@text | @href') })), A2: T('글자, 주소') }),
+  ], 30, 30),
+]);
+
+save('13_웹_글자_감시', [
+  hat('trg_web_text', { TEXT: '재입고' }, [
+    B('act_notify', {}, { A0: T('🛒 재입고 알림'), A1: join(B('trg_event', { K: 'title' })) }),
+    B('act_popup_pc', {}, { A0: T('재입고!'), A1: join(B('trg_event', { K: 'value' })) }),
+  ], 30, 30),
+]);
 console.log('examples 생성 완료:', fs.readdirSync(out).join(', '));

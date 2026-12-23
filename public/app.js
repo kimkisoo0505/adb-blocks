@@ -1,5 +1,7 @@
 // UI 로직
 'use strict';
+// 데스크톱 앱(Electron) 안에서 실행 중인지. 앱에서는 윈도우 알림을 앱이 직접 띄웁니다.
+const IS_APP = /Electron/.test(navigator.userAgent);
 const $ = s => document.querySelector(s);
 const api = async (path, opts = {}) => {
   const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json' }, body: opts.body ? JSON.stringify(opts.body) : undefined });
@@ -120,12 +122,12 @@ function connectEvents() {
     else if (ev.type === 'popup') {
       modal(ev.title, `<p style="font-size:15px;white-space:pre-wrap">${esc(ev.msg)}</p>`);
       try { new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAAAAAP8A').play(); } catch (_) {}
-      if (window.Notification && Notification.permission === 'granted') new Notification(ev.title, { body: ev.msg });
+      if (!IS_APP && window.Notification && Notification.permission === 'granted') new Notification(ev.title, { body: ev.msg });
     }
   };
   es.onerror = () => { setRunning(false); };
 }
-if (window.Notification && Notification.permission === 'default') Notification.requestPermission();
+if (!IS_APP && window.Notification && Notification.permission === 'default') Notification.requestPermission();
 
 // ---------- 사이드 탭 ----------
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
@@ -229,6 +231,75 @@ function renderApps() {
 $('#btnApps').onclick = async () => { apps = await api(`/api/packages?${sq()}&all=${$('#appAll').checked ? 1 : 0}`); renderApps(); };
 $('#appFilter').oninput = renderApps;
 $('#appList').onclick = e => { if (e.target.tagName === 'LI') { navigator.clipboard.writeText(e.target.textContent); toast('복사됨: ' + e.target.textContent); } };
+
+// ---------- 크롤러 (휴대폰 크롬) ----------
+let webLast = null; // 마지막 가져오기 결과 { mode, sel, fields, result }
+const webBusy = async (label, fn) => {
+  const box = $('#webResult');
+  box.innerHTML = `<div class="hint">${esc(label)}…</div>`;
+  try { await fn(box); } catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+};
+const webShowInfo = i => { $('#webInfo').innerHTML = i && i.title !== undefined ? `<b>${esc(i.title)}</b><br><span>${esc(i.url)}</span>` : ''; if (i && i.url) $('#webUrl').value = i.url; };
+function renderWebResult(r) {
+  if (Array.isArray(r)) {
+    if (!r.length) return '<div class="hint">결과 없음 (선택자를 확인하세요)</div>';
+    const rows = r.slice(0, 200).map((row, i) => `<tr><td class="n">${i + 1}</td>${(Array.isArray(row) ? row : [row]).map(c => `<td>${esc(String(c).slice(0, 300))}</td>`).join('')}</tr>`).join('');
+    return `<div class="hint">${r.length}개${r.length > 200 ? ' (200개까지 표시)' : ''}</div><table class="grid">${rows}</table>`;
+  }
+  return `<pre>${esc(typeof r === 'object' ? JSON.stringify(r, null, 2) : String(r))}</pre>`;
+}
+$('#btnWebOpen').onclick = () => webBusy('여는 중', async box => {
+  const i = await api('/api/web/open', { method: 'POST', body: { serial: serial(), url: $('#webUrl').value } });
+  webShowInfo(i); box.innerHTML = `<div class="hint">${i.ok ? '열었습니다' : '로딩 시간 초과 (일부만 읽혔을 수 있음)'}. 🔎 페이지 분석을 눌러 보세요.</div>`;
+  setTimeout(loadShot, 300);
+});
+$('#webUrl').onkeydown = e => { if (e.key === 'Enter') $('#btnWebOpen').click(); };
+$('#btnWebBack').onclick = () => webBusy('뒤로', async box => { webShowInfo(await api('/api/web/back', { method: 'POST', body: { serial: serial() } })); box.innerHTML = ''; setTimeout(loadShot, 300); });
+$('#btnWebInfo').onclick = () => webBusy('확인 중', async box => { webShowInfo(await api('/api/web/info?' + sq())); box.innerHTML = ''; });
+$('#btnWebAnalyze').onclick = () => webBusy('페이지 분석 중', async box => {
+  const a = await api('/api/web/analyze', { method: 'POST', body: { serial: serial() } });
+  webShowInfo(a);
+  box.innerHTML = `<div class="stats">링크 ${a.links} · 이미지 ${a.images} · 표 ${a.tables} · 입력칸 ${a.inputs.length} · 글자 ${a.textLength}</div>` +
+    (a.description ? `<div class="hint">${esc(a.description)}</div>` : '') +
+    (a.headings.length ? `<div class="sub">제목줄</div><ul class="plain">${a.headings.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : '') +
+    `<div class="sub">반복되는 목록 후보 (클릭하면 선택자 입력)</div>` +
+    (a.lists.length ? a.lists.map(l => `<div class="cand" data-sel="${esc(l.selector)}"><code>${esc(l.selector)}</code> <b>${l.count}개</b>${l.links ? ' · 링크 포함' : ''}<br><small>${l.sample.map(esc).join(' / ')}</small></div>`).join('') : '<div class="hint">찾지 못했습니다</div>') +
+    (a.inputs.length ? `<div class="sub">입력칸</div><ul class="plain">${a.inputs.map(x => `<li><code>${esc(x)}</code></li>`).join('')}</ul>` : '');
+  box.querySelectorAll('.cand').forEach(el => el.onclick = () => { $('#webSel').value = el.dataset.sel; $('#webMode').value = 'list'; $('#btnWebTest').click(); });
+});
+$('#btnWebTest').onclick = () => webBusy('가져오는 중', async box => {
+  const body = { serial: serial(), mode: $('#webMode').value, sel: $('#webSel').value.trim(), fields: $('#webFields').value.trim() };
+  const r = await api('/api/web/query', { method: 'POST', body });
+  webLast = { ...body, result: r.result };
+  box.innerHTML = renderWebResult(r.result);
+  if (body.mode === 'click') setTimeout(loadShot, 800);
+});
+$('#webSel').onkeydown = e => { if (e.key === 'Enter') $('#btnWebTest').click(); };
+$('#btnWebBlock').onclick = () => {
+  const m = $('#webMode').value, sel = $('#webSel').value.trim(), fields = $('#webFields').value.trim();
+  if (!sel && m !== 'table') return toast('선택자를 입력하세요');
+  const map = { list: ['web_list', { A0: sel }], rows: ['web_rows', { A0: sel, A1: fields }], table: ['web_table', { A0: sel || 'table' }], count: ['web_count', { A0: sel }], get: ['web_get', { A0: sel }], click: ['web_click', { A0: sel }] };
+  addBlock(...map[m]);
+};
+async function webSave(format) {
+  if (!webLast || !Array.isArray(webLast.result)) return toast('먼저 목록/표를 가져오세요');
+  const def = `크롤링_${new Date().toISOString().slice(0, 10)}.${format}`;
+  const ok = await modal(format.toUpperCase() + ' 저장', `<p>파일 이름 (crawl 폴더에 저장)</p><input id="saveName" style="width:100%" value="${esc(def)}">`, [{ text: '저장', value: true, cls: 'primary' }, { text: '취소' }]);
+  const name = ok && $('#saveName').value.trim();
+  if (!name) return;
+  const data = format === 'csv' ? webLast.result.map(r => (Array.isArray(r) ? r : [r])) : webLast.result;
+  const r = await api('/api/web/save', { method: 'POST', body: { file: name, format, data } });
+  toast('저장됨: ' + r.file);
+}
+$('#btnWebCsv').onclick = () => webSave('csv');
+$('#btnWebJson').onclick = () => webSave('json');
+$('#btnWebFiles').onclick = async () => {
+  const r = await api('/api/crawl');
+  const kb = n => n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB';
+  const list = r.files.length ? `<table class="grid">${r.files.map(f => `<tr><td><a href="/api/crawl/${encodeURIComponent(f.name)}" target="_blank">${esc(f.name)}</a></td><td>${kb(f.size)}</td><td>${new Date(f.time).toLocaleString()}</td></tr>`).join('')}</table>` : '<p>아직 저장된 결과가 없습니다.</p>';
+  const v = await modal('크롤링 결과 파일', `<p class="hint">${esc(r.dir)}</p>${list}`, [{ text: '폴더 열기', value: 'open' }, { text: '닫기' }]);
+  if (v === 'open') api('/api/crawl/open-folder', { method: 'POST' });
+};
 
 // 셸
 async function runShell() { const r = await api('/api/shell?' + sq(), { method: 'POST', body: { cmd: $('#shellCmd').value } }); $('#shellOut').textContent = r.out; }

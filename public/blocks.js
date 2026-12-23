@@ -10,7 +10,7 @@
   const F = (b, name) => b.getFieldValue(name);
   const body = b => G.statementToCode(b, 'DO');
 
-  const COLORS = { trigger: '#e8590c', popup: '#d6336c', app: '#7048e8', input: '#1c7ed6', ui: '#0c8599', screen: '#f08c00', net: '#2f9e44', phone: '#c2255c', info: '#5c7cfa', sys: '#495057', flow: '#868e96' };
+  const COLORS = { trigger: '#e8590c', popup: '#d6336c', app: '#7048e8', input: '#1c7ed6', ui: '#0c8599', screen: '#f08c00', net: '#2f9e44', phone: '#c2255c', info: '#5c7cfa', web: '#1098ad', sys: '#495057', flow: '#868e96' };
 
   const S = {
     num: n => ({ shadow: { type: 'math_number', fields: { NUM: n } } }),
@@ -73,6 +73,7 @@
   block('trigger', 'trg_orientation', '화면이 %1 방향이 되면', [['d', 'STATE', [['가로', 'landscape'], ['세로', 'portrait']]]], 'hat', hat('orientation', b => `{state: '${F(b, 'STATE')}'}`));
   block('trigger', 'trg_screen_text', '화면에 글자 %1 이(가) 나타나면', [['f', 'TEXT', '확인']], 'hat', hat('screen_text', b => `{text: ${q(F(b, 'TEXT'))}}`), '트리거 값 x, y 로 그 글자 위치를 알 수 있습니다');
   block('trigger', 'trg_pixel', '화면 좌표 x %1 y %2 의 색이 %3 (허용오차 %4) 일 때', [['n', 'X', 100], ['n', 'Y', 200], ['f', 'COLOR', '#ffffff'], ['n', 'TOL', 20]], 'hat', hat('pixel', b => `{x: ${F(b, 'X')}, y: ${F(b, 'Y')}, color: ${q(F(b, 'COLOR'))}, tol: ${F(b, 'TOL')}}`));
+  block('trigger', 'trg_web_text', '🌐 크롬 페이지에 글자 %1 이(가) 나타나면', [['f', 'TEXT', '재입고']], 'hat', hat('web_text', b => `{text: ${q(F(b, 'TEXT'))}}`), '휴대폰 크롬이 앞 화면일 때 페이지 내용을 확인합니다. 트리거 값: 페이지 주소, 제목');
   label('trigger', '🔋 상태');
   block('trigger', 'trg_battery', '배터리 %1 %2 % 일 때', [['d', 'OP', OPS], ['n', 'VAL', 20]], 'hat', hat('battery', b => `{op: '${F(b, 'OP')}', value: ${F(b, 'VAL')}}`));
   block('trigger', 'trg_charging', '충전기가 %1 때', [['d', 'STATE', [['연결되었을', 'on'], ['분리되었을', 'off']]]], 'hat', hat('charging', b => `{state: '${F(b, 'STATE')}'}`));
@@ -83,7 +84,7 @@
   block('trigger', 'trg_logcat', '로그캣에 %1 이(가) 찍히면', [['f', 'TEXT', 'ActivityManager: Start']], 'hat', hat('logcat', b => `{text: ${q(F(b, 'TEXT'))}}`), '고급: 시스템 로그 실시간 감시');
   block('trigger', 'trg_device', 'USB/무선 기기가 %1 때', [['d', 'STATE', [['연결되었을', 'connected'], ['끊겼을', 'disconnected']]]], 'hat', hat('device', b => `{state: '${F(b, 'STATE')}'}`));
   label('trigger', '트리거 정보');
-  block('trigger', 'trg_event', '트리거 값 %1', [['d', 'K', [['값', 'value'], ['알림 제목', 'title'], ['앱 패키지', 'pkg'], ['이전 앱', 'from'], ['화면 x', 'x'], ['화면 y', 'y']]]], 'any', b => [`A.ev('${F(b, 'K')}')`, O.FUNCTION_CALL]);
+  block('trigger', 'trg_event', '트리거 값 %1', [['d', 'K', [['값', 'value'], ['알림 제목', 'title'], ['앱 패키지', 'pkg'], ['이전 앱', 'from'], ['화면 x', 'x'], ['화면 y', 'y'], ['페이지 제목', 'title']]]], 'any', b => [`A.ev('${F(b, 'K')}')`, O.FUNCTION_CALL]);
 
   // =============== 팝업 / 알림 ===============
   block('popup', 'act_notify', '📱 휴대폰 알림 띄우기 제목 %1 내용 %2', [['T', 'ADB 자동화'], ['T', '안녕하세요!']], 'stmt', b => stmt(`await A.notify(${V(b, 'A0')}, ${V(b, 'A1')});`), '휴대폰 상단 알림창에 알림을 띄웁니다 (Android 10+)');
@@ -205,6 +206,39 @@
   block('sys', 'val_http', '웹 페이지 내용 가져오기 %1', [['T', 'https://example.com']], 'str', b => val(`(await A.httpGet(${V(b, 'A0')}))`));
   block('sys', 'act_reboot', '재부팅 %1', [['d', 'M', [['일반', ''], ['리커버리', 'recovery'], ['부트로더', 'bootloader']]]], 'stmt', b => stmt(`await A.reboot(${q(F(b, 'M'))});`));
 
+  // =============== 웹 크롤러 (휴대폰 크롬) ===============
+  const SEL_TIP = 'CSS 선택자. 끝에 @속성 을 붙이면 속성 값 (예: a@href, img@src). "크롤러" 탭에서 페이지 분석으로 찾을 수 있습니다';
+  label('web', '🌐 페이지 열기');
+  block('web', 'web_open', '🌐 크롬에서 %1 열기 %2', [['T', 'https://news.ycombinator.com'], ['d', 'NEW', [['현재 탭', 'false'], ['새 탭', 'true']]]], 'stmt', b => stmt(`await A.webOpen(${V(b, 'A0')}, ${F(b, 'NEW')});`), '휴대폰 크롬으로 페이지를 열고 다 읽힐 때까지 기다립니다');
+  block('web', 'web_nav', '페이지 %1', [['d', 'M', [['뒤로 가기', 'back'], ['새로고침', 'reload'], ['로딩 끝날 때까지 기다리기', 'load']]]], 'stmt', b => stmt({ back: 'await A.webBack();', reload: 'await A.webReload();', load: 'await A.webWaitLoad();' }[F(b, 'M')]));
+  block('web', 'web_wait_for', '요소 %1 이(가) 나타날 때까지 최대 %2 초 기다리기', [['T', '.item'], ['N', 10]], 'stmt', b => stmt(`await A.webWaitFor(${V(b, 'A0')}, ${V(b, 'A1', 10)});`));
+  block('web', 'web_info', '페이지 %1', [['d', 'K', [['제목', 'webTitle'], ['주소', 'webUrl']]]], 'str', b => val(`(await A.${F(b, 'K')}())`));
+  label('web', '📄 가져오기');
+  block('web', 'web_get', '요소 %1 의 글자', [['T', 'h1']], 'str', b => val(`(await A.webGet(${V(b, 'A0')}))`), SEL_TIP);
+  block('web', 'web_list', '요소 %1 모두 가져오기 (목록)', [['T', 'a@href']], 'any', b => val(`(await A.webList(${V(b, 'A0')}))`), SEL_TIP);
+  block('web', 'web_rows', '항목 %1 마다 칸 %2 가져오기 (표)', [['T', '.titleline'], ['T', 'a | a@href']], 'any', b => val(`(await A.webRows(${V(b, 'A0')}, ${V(b, 'A1')}))`), '항목 선택자마다 한 행. 칸은 | 로 구분하고 각 칸은 항목 안의 선택자 (@속성 가능). 결과는 [[칸1, 칸2], ...]');
+  block('web', 'web_table', '표 %1 가져오기', [['T', 'table']], 'any', b => val(`(await A.webTable(${V(b, 'A0')}))`), '<table> 의 각 줄을 [[칸1, 칸2, ...], ...] 로');
+  block('web', 'web_count', '요소 %1 개수', [['T', 'a']], 'num', b => val(`(await A.webCount(${V(b, 'A0')}))`));
+  block('web', 'web_exists', '요소 %1 이(가) 있는가', [['T', '.next']], 'bool', b => val(`(await A.webExists(${V(b, 'A0')}))`));
+  block('web', 'web_has', '페이지에 글자 %1 이(가) 있는가', [['T', '품절']], 'bool', b => val(`(await A.webHas(${V(b, 'A0')}))`));
+  block('web', 'web_analyze', '🔎 페이지 분석 (결과 인식)', [], 'any', b => val('(await A.webAnalyze())'), '제목, 제목줄, 링크 수, 반복되는 목록 후보(선택자)를 자동으로 찾아 로그에 보여 주고 값으로 돌려줍니다');
+  block('web', 'web_eval', '페이지에서 자바스크립트 실행 %1', [['T', 'document.title']], 'any', b => val(`(await A.webEval(${V(b, 'A0')}))`), '고급: 식 또는 return 문');
+  label('web', '👆 조작');
+  block('web', 'web_click', '요소 %1 클릭', [['T', 'a.morelink']], 'stmt', b => stmt(`await A.webClick(${V(b, 'A0')});`));
+  block('web', 'web_click_text', '글자 %1 이(가) 있는 버튼/링크 클릭', [['T', '더보기']], 'stmt', b => stmt(`await A.webClickText(${V(b, 'A0')});`));
+  block('web', 'web_type', '입력칸 %1 에 %2 입력 %3', [['T', 'input[name=q]'], ['T', '검색어'], ['d', 'E', [['', 'false'], ['후 엔터', 'true']]]], 'stmt', b => stmt(`await A.webType(${V(b, 'A0')}, ${V(b, 'A1')}, ${F(b, 'E')});`));
+  block('web', 'web_scroll', '페이지 스크롤 %1', [['d', 'D', [['아래로', 'down'], ['위로', 'up'], ['맨 아래로', 'bottom'], ['맨 위로', 'top']]]], 'stmt', b => stmt(`await A.webScroll('${F(b, 'D')}');`));
+  block('web', 'web_at_bottom', '페이지 맨 아래인가', [], 'bool', b => val('(await A.webAtBottom())'));
+  block('web', 'web_shot', '웹 페이지 캡처 %1', [['d', 'F', [['보이는 부분', 'false'], ['전체 페이지', 'true']]]], 'stmt', b => stmt(`await A.webScreenshot(${F(b, 'F')});`));
+  label('web', '💾 결과 저장');
+  block('web', 'save_csv', 'CSV 파일 %1 에 %2 %3 머리줄 %4', [['T', '결과.csv'], ['T', ''], ['d', 'M', [['덮어쓰기', 'false'], ['이어 쓰기', 'true']]], ['T', '제목, 링크']], 'stmt', b => stmt(`await A.saveCsv(${V(b, 'A0')}, ${V(b, 'A1', '[]')}, ${F(b, 'M')}, ${V(b, 'A2')});`), '목록이나 표를 crawl 폴더에 CSV 로 저장 (엑셀에서 바로 열림). 머리줄은 쉼표로 구분, 비우면 없음');
+  block('web', 'save_json', 'JSON 파일 %1 에 %2 저장', [['T', '결과.json'], ['T', '']], 'stmt', b => stmt(`await A.saveJson(${V(b, 'A0')}, ${V(b, 'A1', 'null')});`));
+  block('web', 'read_json', 'JSON 파일 %1 읽기', [['T', '결과.json']], 'any', b => val(`(await A.readJson(${V(b, 'A0')}))`), '이전에 저장한 결과와 비교할 때');
+  label('web', '🧩 결과 다루기');
+  block('web', 'val_field', '%1 의 %2 번째 칸 / 이름', [['T', ''], ['T', '1']], 'any', b => [`A.field(${V(b, 'A0', 'null')}, ${V(b, 'A1', '1')})`, O.FUNCTION_CALL], '목록이면 번호(1부터), 분석 결과 같은 객체면 이름 (title, url, links, lists ...)');
+  block('web', 'val_match', '%1 에서 정규식 %2 에 맞는 것 모두', [['T', ''], ['T', '(\\d[\\d,]*)원']], 'any', b => [`A.matchAll(${V(b, 'A0')}, ${V(b, 'A1')})`, O.FUNCTION_CALL], '괄호 그룹이 있으면 그 부분만. 가격·숫자 뽑기 등');
+  block('web', 'val_to_json', '%1 을(를) 글자(JSON)로', [['T', '']], 'str', b => [`A.toJson(${V(b, 'A0', 'null')})`, O.FUNCTION_CALL]);
+
   // =============== 흐름 ===============
   block('flow', 'act_wait', '⏳ %1 초 기다리기', [['N', 1]], 'stmt', b => stmt(`await A.wait(${V(b, 'A0', 1)});`));
   block('flow', 'act_wait_until', '%1 이(가) 참이 될 때까지 기다리기', [['B']], 'stmt', b => stmt(`while (!(${V(b, 'A0', 'false')})) { await A.waitMs(500); }`));
@@ -235,7 +269,7 @@
     return code;
   };
 
-  const CAT_NAMES = { trigger: '⚡ 트리거', popup: '💬 팝업·알림', app: '📱 앱', input: '👆 터치·입력', ui: '🔍 화면 요소', screen: '🖥 화면·전원', net: '📶 연결·소리', phone: '📞 전화·문자', info: '📊 기기 정보', sys: '🛠 파일·시스템', flow: '⏳ 대기·흐름' };
+  const CAT_NAMES = { trigger: '⚡ 트리거', popup: '💬 팝업·알림', app: '📱 앱', input: '👆 터치·입력', ui: '🔍 화면 요소', screen: '🖥 화면·전원', net: '📶 연결·소리', phone: '📞 전화·문자', info: '📊 기기 정보', web: '🌐 웹 크롤러', sys: '🛠 파일·시스템', flow: '⏳ 대기·흐름' };
   const cats = Object.keys(CAT_NAMES).map(k => ({ kind: 'category', name: CAT_NAMES[k], colour: COLORS[k], contents: toolbox[k] }));
   const blk = (type, inputs, fields) => ({ kind: 'block', type, inputs, fields });
   cats.push({ kind: 'sep' });

@@ -44,6 +44,7 @@
       <button data-tab="screen" class="active">화면</button>
       <button data-tab="state">상태</button>
       <button data-tab="apps">앱 목록</button>
+      <button data-tab="web">크롤러</button>
       <button data-tab="shell">셸</button>
     </div>
     <section id="tab-screen" class="tab active">
@@ -71,7 +72,17 @@
       <ul id="appList"></ul>
       <p class="hint">클릭하면 패키지 이름이 복사됩니다. 블록의 앱 칸에 붙여넣으세요.</p>
     </section>
-    <section id="tab-shell" class="tab">
+    <section id="tab-web" class="tab">
+      <div class="row"><input id="webUrl" placeholder="주소 (예: news.ycombinator.com)" value="https://news.ycombinator.com"><button id="btnWebOpen">열기</button><button id="btnWebBack" title="뒤로">◁</button></div>
+      <div class="row"><button id="btnWebAnalyze">🔎 페이지 분석</button><button id="btnWebInfo">현재 페이지</button><button id="btnWebFiles">📁 결과 파일</button></div>
+      <div id="webInfo" class="hint"></div>
+      <div class="row"><input id="webSel" placeholder="선택자 (예: h1, a@href, .title)"><select id="webMode">
+        <option value="list">모두 가져오기</option><option value="rows">항목마다 칸</option><option value="table">표</option><option value="count">개수</option><option value="get">첫 번째</option><option value="click">클릭</option>
+      </select></div>
+      <div class="row"><input id="webFields" placeholder="칸 (항목마다 칸: a | a@href | .price)"><button id="btnWebTest">▶ 가져오기</button></div>
+      <div class="row"><button id="btnWebBlock">＋ 블록으로 추가</button><button id="btnWebCsv">💾 CSV 저장</button><button id="btnWebJson">💾 JSON 저장</button></div>
+      <div id="webResult" class="webResult"></div>
+    </section>    <section id="tab-shell" class="tab">
       <div class="row"><input id="shellCmd" placeholder="예: getprop ro.product.model"><button id="btnShell">실행</button></div>
       <pre id="shellOut"></pre>
     </section>

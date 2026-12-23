@@ -7,16 +7,17 @@ const https = require('https');
 const { execFile } = require('child_process');
 const adb = require('./lib/adb');
 const engine = require('./lib/engine');
+const crawl = require('./lib/chrome');
 
 const PORT = Number(process.env.PORT) || 8787;
 adb.config.port = PORT;
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const BLOCKLY = path.join(ROOT, 'node_modules', 'blockly');
-const PROJECTS = path.join(ROOT, 'projects');
+const PROJECTS = path.join(adb.DATA, 'projects');
 fs.mkdirSync(PROJECTS, { recursive: true });
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.cur': 'image/x-icon', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.cur': 'image/x-icon', '.ico': 'image/x-icon', '.csv': 'text/csv; charset=utf-8', '.txt': 'text/plain; charset=utf-8' };
 
 // ---------- SSE ----------
 const clients = new Set();
@@ -77,7 +78,7 @@ function download(url, dest) {
 }
 async function setupAdb() {
   const os = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'darwin' : 'linux';
-  const toolsDir = path.join(ROOT, 'tools');
+  const toolsDir = path.join(adb.DATA, 'tools');
   fs.mkdirSync(toolsDir, { recursive: true });
   const zip = path.join(toolsDir, 'platform-tools.zip');
   engine.log('info', 'platform-tools 다운로드 중...');
@@ -107,6 +108,48 @@ const server = http.createServer(async (req, res) => {
     if (!p.startsWith('/api/')) return serveFile(res, PUBLIC, p.slice(1));
 
     const dev = new adb.Device(q.serial || '');
+
+    // ---------- 웹 크롤러 (휴대폰 크롬) ----------
+    if (p.startsWith('/api/web/')) {
+      const b = req.method === 'POST' ? await readBody(req) : q;
+      const c = crawl.chrome(b.serial || q.serial || '');
+      switch (p) {
+        case '/api/web/info': return send(res, 200, await c.info());
+        case '/api/web/open': { const ok = await c.open(b.url, b.newTab); return send(res, 200, { ok, ...(await c.info()) }); }
+        case '/api/web/back': await c.back(); return send(res, 200, await c.info());
+        case '/api/web/analyze': return send(res, 200, await c.call('analyze'));
+        case '/api/web/query': {
+          const m = b.mode;
+          const r = m === 'rows' ? await c.call('rows', b.sel, b.fields || '')
+            : m === 'table' ? await c.call('table', b.sel || 'table')
+            : m === 'count' ? await c.call('count', b.sel)
+            : m === 'get' ? await c.call('get', b.sel)
+            : m === 'click' ? await c.call('click', b.sel)
+            : await c.call('list', b.sel);
+          return send(res, 200, { result: r });
+        }
+        case '/api/web/save': {
+          const f = b.format === 'json' ? crawl.saveJson(b.file, b.data) : crawl.saveCsv(b.file, b.data, { header: b.header || null });
+          return send(res, 200, { file: f });
+        }
+      }
+      return send(res, 404, { error: 'unknown api' });
+    }
+    if (p === '/api/crawl') return send(res, 200, { dir: crawl.RESULTS(), files: crawl.listResults() });
+    if (p === '/api/crawl/open-folder') {
+      fs.mkdirSync(crawl.RESULTS(), { recursive: true });
+      execFile(process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open', [crawl.RESULTS()], () => {});
+      return send(res, 200, { ok: true });
+    }
+    if (p.startsWith('/api/crawl/')) {
+      const name = path.basename(decodeURIComponent(p.slice(11)));
+      if (req.method === 'DELETE') { fs.rmSync(path.join(crawl.RESULTS(), name), { force: true }); return send(res, 200, { ok: true }); }
+      const file = path.join(crawl.RESULTS(), name);
+      if (!fs.existsSync(file)) return send(res, 404, { error: 'not found' });
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(name)] || 'text/plain; charset=utf-8', 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(name)}` });
+      return fs.createReadStream(file).pipe(res);
+    }
+
     switch (p) {
       case '/api/events': {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
@@ -207,11 +250,32 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  const u = `http://localhost:${PORT}`;
-  console.log(`\n  ADB 블록 자동화 실행 중 → ${u}\n  (이 창을 닫으면 자동화도 멈춥니다)\n`);
-  if (!process.argv.includes('--no-open')) {
-    const opener = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', u]] : process.platform === 'darwin' ? ['open', [u]] : ['xdg-open', [u]];
-    execFile(opener[0], opener[1], () => {});
-  }
-});
+// 지정 포트가 사용 중이면 다음 포트를 시도합니다. 실제 포트를 돌려줍니다.
+function start(port = PORT, tries = 10) {
+  return new Promise((resolve, reject) => {
+    const onErr = e => {
+      server.removeListener('error', onErr);
+      if (e.code === 'EADDRINUSE' && tries > 1) resolve(start(port + 1, tries - 1));
+      else reject(e);
+    };
+    server.once('error', onErr);
+    server.listen(port, '127.0.0.1', () => {
+      server.removeListener('error', onErr);
+      adb.config.port = port;
+      resolve(port);
+    });
+  });
+}
+
+module.exports = { start, server };
+
+if (require.main === module) {
+  start().then(port => {
+    const u = `http://localhost:${port}`;
+    console.log(`\n  ADB 블록 자동화 실행 중 → ${u}\n  (이 창을 닫으면 자동화도 멈춥니다)\n`);
+    if (!process.argv.includes('--no-open')) {
+      const opener = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', u]] : process.platform === 'darwin' ? ['open', [u]] : ['xdg-open', [u]];
+      execFile(opener[0], opener[1], () => {});
+    }
+  }).catch(e => { console.error(e.message); process.exit(1); });
+}

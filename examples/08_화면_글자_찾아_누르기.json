@@ -1,0 +1,125 @@
+{
+ "blocks": {
+  "languageVersion": 0,
+  "blocks": [
+   {
+    "type": "trg_start",
+    "fields": {},
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "act_stopapp",
+       "fields": {},
+       "inputs": {
+        "A0": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": "com.android.settings"
+          }
+         }
+        }
+       },
+       "next": {
+        "block": {
+         "type": "act_settings",
+         "fields": {
+          "PAGE": "main"
+         },
+         "inputs": {},
+         "next": {
+          "block": {
+           "type": "act_wait",
+           "fields": {},
+           "inputs": {
+            "A0": {
+             "shadow": {
+              "type": "math_number",
+              "fields": {
+               "NUM": 1.5
+              }
+             }
+            }
+           },
+           "next": {
+            "block": {
+             "type": "act_scroll_tap",
+             "fields": {
+              "BY": "text",
+              "DIR": "DOWN",
+              "TAP": "true"
+             },
+             "inputs": {
+              "A0": {
+               "shadow": {
+                "type": "text",
+                "fields": {
+                 "TEXT": "디스플레이"
+                }
+               }
+              },
+              "A1": {
+               "shadow": {
+                "type": "math_number",
+                "fields": {
+                 "NUM": 8
+                }
+               }
+              }
+             },
+             "next": {
+              "block": {
+               "type": "act_wait",
+               "fields": {},
+               "inputs": {
+                "A0": {
+                 "shadow": {
+                  "type": "math_number",
+                  "fields": {
+                   "NUM": 2
+                  }
+                 }
+                }
+               },
+               "next": {
+                "block": {
+                 "type": "act_screenshot",
+                 "fields": {},
+                 "inputs": {
+                  "A0": {
+                   "shadow": {
+                    "type": "text",
+                    "fields": {
+                     "TEXT": "display"
+                    }
+                   }
+                  }
+                 },
+                 "next": {
+                  "block": {
+                   "type": "act_key",
+                   "fields": {
+                    "KEY": "HOME"
+                   },
+                   "inputs": {}
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 30
+   }
+  ]
+ }
+}

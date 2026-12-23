@@ -1,0 +1,6 @@
+node_modules/
+tools/platform-tools/
+screenshots/
+recordings/
+downloads/
+config.json

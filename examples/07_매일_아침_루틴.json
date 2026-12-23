@@ -1,0 +1,108 @@
+{
+ "blocks": {
+  "languageVersion": 0,
+  "blocks": [
+   {
+    "type": "trg_time",
+    "fields": {
+     "TIME": "07:30"
+    },
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "act_wake",
+       "fields": {},
+       "inputs": {},
+       "next": {
+        "block": {
+         "type": "act_setting_put",
+         "fields": {
+          "NS": "system"
+         },
+         "inputs": {
+          "A0": {
+           "shadow": {
+            "type": "text",
+            "fields": {
+             "TEXT": "screen_brightness"
+            }
+           }
+          },
+          "A1": {
+           "shadow": {
+            "type": "text",
+            "fields": {
+             "TEXT": "200"
+            }
+           }
+          }
+         },
+         "next": {
+          "block": {
+           "type": "act_volume",
+           "fields": {
+            "S": "3"
+           },
+           "inputs": {
+            "A0": {
+             "shadow": {
+              "type": "math_number",
+              "fields": {
+               "NUM": 8
+              }
+             }
+            }
+           },
+           "next": {
+            "block": {
+             "type": "act_url",
+             "fields": {},
+             "inputs": {
+              "A0": {
+               "shadow": {
+                "type": "text",
+                "fields": {
+                 "TEXT": "https://news.google.com"
+                }
+               }
+              }
+             },
+             "next": {
+              "block": {
+               "type": "act_notify",
+               "fields": {},
+               "inputs": {
+                "A0": {
+                 "shadow": {
+                  "type": "text",
+                  "fields": {
+                   "TEXT": "☀ 좋은 아침"
+                  }
+                 }
+                },
+                "A1": {
+                 "shadow": {
+                  "type": "text",
+                  "fields": {
+                   "TEXT": "오늘도 화이팅!"
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 30
+   }
+  ]
+ }
+}

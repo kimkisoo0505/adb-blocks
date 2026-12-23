@@ -1,0 +1,95 @@
+{
+ "blocks": {
+  "languageVersion": 0,
+  "blocks": [
+   {
+    "type": "trg_start",
+    "fields": {},
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "act_log",
+       "fields": {},
+       "inputs": {
+        "A0": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": "안녕하세요! 첫 자동화입니다"
+          }
+         }
+        }
+       },
+       "next": {
+        "block": {
+         "type": "act_notify",
+         "fields": {},
+         "inputs": {
+          "A0": {
+           "shadow": {
+            "type": "text",
+            "fields": {
+             "TEXT": "ADB 자동화"
+            }
+           }
+          },
+          "A1": {
+           "shadow": {
+            "type": "text",
+            "fields": {
+             "TEXT": "휴대폰에 알림이 왔나요?"
+            }
+           }
+          }
+         },
+         "next": {
+          "block": {
+           "type": "act_wait",
+           "fields": {},
+           "inputs": {
+            "A0": {
+             "shadow": {
+              "type": "math_number",
+              "fields": {
+               "NUM": 1
+              }
+             }
+            }
+           },
+           "next": {
+            "block": {
+             "type": "act_popup_pc",
+             "fields": {},
+             "inputs": {
+              "A0": {
+               "shadow": {
+                "type": "text",
+                "fields": {
+                 "TEXT": "완료"
+                }
+               }
+              },
+              "A1": {
+               "shadow": {
+                "type": "text",
+                "fields": {
+                 "TEXT": "휴대폰 알림창을 확인해 보세요"
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 30
+   }
+  ]
+ }
+}

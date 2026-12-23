@@ -1,0 +1,98 @@
+{
+ "blocks": {
+  "languageVersion": 0,
+  "blocks": [
+   {
+    "type": "trg_start",
+    "fields": {},
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "controls_if",
+       "extraState": {
+        "hasElse": true
+       },
+       "inputs": {
+        "IF0": {
+         "block": {
+          "type": "logic_compare",
+          "fields": {
+           "OP": "LT"
+          },
+          "inputs": {
+           "A": {
+            "block": {
+             "type": "val_battery",
+             "fields": {},
+             "inputs": {}
+            }
+           },
+           "B": {
+            "block": {
+             "type": "math_number",
+             "fields": {
+              "NUM": 50
+             }
+            }
+           }
+          }
+         }
+        },
+        "DO0": {
+         "block": {
+          "type": "act_notify",
+          "fields": {},
+          "inputs": {
+           "A0": {
+            "shadow": {
+             "type": "text",
+             "fields": {
+              "TEXT": "배터리"
+             }
+            }
+           },
+           "A1": {
+            "shadow": {
+             "type": "text",
+             "fields": {
+              "TEXT": "50% 미만입니다"
+             }
+            }
+           }
+          }
+         }
+        },
+        "ELSE": {
+         "block": {
+          "type": "act_notify",
+          "fields": {},
+          "inputs": {
+           "A0": {
+            "shadow": {
+             "type": "text",
+             "fields": {
+              "TEXT": "배터리"
+             }
+            }
+           },
+           "A1": {
+            "shadow": {
+             "type": "text",
+             "fields": {
+              "TEXT": "50% 이상, 넉넉해요"
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 30
+   }
+  ]
+ }
+}

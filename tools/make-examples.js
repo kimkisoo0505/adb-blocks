@@ -1,0 +1,134 @@
+// 예제 프로젝트(JSON) 생성 스크립트: node tools/make-examples.js
+const fs = require('fs');
+const path = require('path');
+const out = path.join(__dirname, '..', 'examples');
+fs.mkdirSync(out, { recursive: true });
+
+const T = s => ({ shadow: { type: 'text', fields: { TEXT: s } } });
+const N = n => ({ shadow: { type: 'math_number', fields: { NUM: n } } });
+const B = (type, fields = {}, inputs = {}) => ({ type, fields, inputs });
+// 문장 블록을 next 로 연결
+function chain(list) {
+  for (let i = list.length - 2; i >= 0; i--) list[i].next = { block: list[i + 1] };
+  return list[0];
+}
+function hat(type, fields, body, x, y) {
+  const b = B(type, fields, {}); b.x = x; b.y = y;
+  if (body.length) b.inputs.DO = { block: chain(body) };
+  return b;
+}
+const save = (name, blocks) => fs.writeFileSync(path.join(out, name + '.json'), JSON.stringify({ blocks: { languageVersion: 0, blocks } }, null, 1));
+
+save('01_시작하기', [
+  hat('trg_start', {}, [
+    B('act_log', {}, { A0: T('안녕하세요! 첫 자동화입니다') }),
+    B('act_notify', {}, { A0: T('ADB 자동화'), A1: T('휴대폰에 알림이 왔나요?') }),
+    B('act_wait', {}, { A0: N(1) }),
+    B('act_popup_pc', {}, { A0: T('완료'), A1: T('휴대폰 알림창을 확인해 보세요') }),
+  ], 30, 30),
+]);
+
+save('02_앱이_열리면_팝업', [
+  hat('trg_app_open', { PKG: 'com.google.android.youtube' }, [
+    B('act_notify', {}, { A0: T('⏰ 유튜브 알림'), A1: T('유튜브는 30분만 보기로 해요!') }),
+    B('act_log', {}, { A0: T('유튜브 실행 감지') }),
+  ], 30, 30),
+  hat('trg_app_close', { PKG: 'com.google.android.youtube' }, [
+    B('act_log', {}, { A0: T('유튜브 종료 감지') }),
+  ], 30, 230),
+]);
+
+save('03_어두우면_밝기_낮추기', [
+  hat('trg_light', { OP: 'LT', VAL: 10 }, [
+    B('act_brightness', {}, { A0: N(20) }),
+    B('act_dark', { ON: 'true' }),
+    B('act_log', {}, { A0: T('어두운 곳 감지 → 밝기 낮춤 + 다크모드') }),
+  ], 30, 30),
+  hat('trg_light', { OP: 'GT', VAL: 100 }, [
+    B('act_autobright', { ON: 'true' }),
+    B('act_dark', { ON: 'false' }),
+    B('act_log', {}, { A0: T('밝은 곳 감지 → 자동 밝기') }),
+  ], 30, 260),
+]);
+
+save('04_배터리_충전_알림', [
+  hat('trg_battery', { OP: 'LTE', VAL: 20 }, [
+    B('act_notify', {}, { A0: T('🔋 배터리 부족'), A1: T('충전기를 연결하세요') }),
+    B('act_popup_pc', {}, { A0: T('배터리 부족'), A1: T('휴대폰 배터리가 20% 이하입니다') }),
+  ], 30, 30),
+  hat('trg_charging', { STATE: 'on' }, [
+    B('act_notify', {}, { A0: T('⚡ 충전 시작'), A1: T('충전기가 연결되었습니다') }),
+  ], 30, 230),
+  hat('trg_battery', { OP: 'GTE', VAL: 90 }, [
+    B('act_notify', {}, { A0: T('충전 완료'), A1: T('배터리 90% 이상, 충전기를 분리해도 됩니다') }),
+  ], 30, 400),
+]);
+
+save('05_자동_스크롤', [
+  hat('trg_start', {}, [
+    B('act_launch', {}, { A0: T('com.android.chrome') }),
+    B('act_wait', {}, { A0: N(3) }),
+    { type: 'controls_repeat_ext', inputs: { TIMES: N(5), DO: { block: chain([
+      B('act_swipedir', { DIR: 'UP' }),
+      B('act_wait', {}, { A0: N(2) }),
+    ]) } } },
+    B('act_key', { KEY: 'HOME' }),
+  ], 30, 30),
+]);
+
+save('06_알림_감지해서_PC로', [
+  hat('trg_notification', { TEXT: '' }, [
+    B('act_popup_pc', {}, {
+      A0: { shadow: { type: 'text', fields: { TEXT: '알림' } }, block: B('trg_event', { K: 'title' }) },
+      A1: { shadow: { type: 'text', fields: { TEXT: '' } }, block: B('trg_event', { K: 'value' }) },
+    }),
+  ], 30, 30),
+]);
+
+save('07_매일_아침_루틴', [
+  hat('trg_time', { TIME: '07:30' }, [
+    B('act_wake'),
+    B('act_setting_put', { NS: 'system' }, { A0: T('screen_brightness'), A1: T('200') }),
+    B('act_volume', { S: '3' }, { A0: N(8) }),
+    B('act_url', {}, { A0: T('https://news.google.com') }),
+    B('act_notify', {}, { A0: T('☀ 좋은 아침'), A1: T('오늘도 화이팅!') }),
+  ], 30, 30),
+]);
+
+save('08_화면_글자_찾아_누르기', [
+  hat('trg_start', {}, [
+    B('act_stopapp', {}, { A0: T('com.android.settings') }),
+    B('act_settings', { PAGE: 'main' }),
+    B('act_wait', {}, { A0: N(1.5) }),
+    B('act_scroll_tap', { BY: 'text', DIR: 'DOWN', TAP: 'true' }, { A0: T('디스플레이'), A1: N(8) }),
+    B('act_wait', {}, { A0: N(2) }),
+    B('act_screenshot', {}, { A0: T('display') }),
+    B('act_key', { KEY: 'HOME' }),
+  ], 30, 30),
+]);
+
+save('09_10초마다_상태_기록', [
+  hat('trg_interval', { SEC: 10 }, [
+    B('act_savefile', { M: 'true' }, {
+      A0: T('battery_log.txt'),
+      A1: { shadow: { type: 'text', fields: { TEXT: '' } }, block: { type: 'text_join', extraState: { itemCount: 4 }, inputs: {
+        ADD0: { block: B('val_clock', { K: 'HHMM' }) },
+        ADD1: { block: { type: 'text', fields: { TEXT: '  배터리 ' } } },
+        ADD2: { block: B('val_battery') },
+        ADD3: { block: { type: 'text', fields: { TEXT: '%' } } },
+      } } },
+    }),
+    B('act_log', {}, { A0: { shadow: { type: 'text', fields: { TEXT: '' } }, block: B('val_foreground') } }),
+  ], 30, 30),
+]);
+
+save('10_조건문_활용', [
+  hat('trg_start', {}, [
+    { type: 'controls_if', extraState: { hasElse: true }, inputs: {
+      IF0: { block: { type: 'logic_compare', fields: { OP: 'LT' }, inputs: { A: { block: B('val_battery') }, B: { block: { type: 'math_number', fields: { NUM: 50 } } } } } },
+      DO0: { block: B('act_notify', {}, { A0: T('배터리'), A1: T('50% 미만입니다') }) },
+      ELSE: { block: B('act_notify', {}, { A0: T('배터리'), A1: T('50% 이상, 넉넉해요') }) },
+    } },
+  ], 30, 30),
+]);
+console.log('examples 생성 완료:', fs.readdirSync(out).join(', '));

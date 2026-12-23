@@ -1,0 +1,104 @@
+{
+ "blocks": {
+  "languageVersion": 0,
+  "blocks": [
+   {
+    "type": "trg_interval",
+    "fields": {
+     "SEC": 10
+    },
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "act_savefile",
+       "fields": {
+        "M": "true"
+       },
+       "inputs": {
+        "A0": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": "battery_log.txt"
+          }
+         }
+        },
+        "A1": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": ""
+          }
+         },
+         "block": {
+          "type": "text_join",
+          "extraState": {
+           "itemCount": 4
+          },
+          "inputs": {
+           "ADD0": {
+            "block": {
+             "type": "val_clock",
+             "fields": {
+              "K": "HHMM"
+             },
+             "inputs": {}
+            }
+           },
+           "ADD1": {
+            "block": {
+             "type": "text",
+             "fields": {
+              "TEXT": "  배터리 "
+             }
+            }
+           },
+           "ADD2": {
+            "block": {
+             "type": "val_battery",
+             "fields": {},
+             "inputs": {}
+            }
+           },
+           "ADD3": {
+            "block": {
+             "type": "text",
+             "fields": {
+              "TEXT": "%"
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       "next": {
+        "block": {
+         "type": "act_log",
+         "fields": {},
+         "inputs": {
+          "A0": {
+           "shadow": {
+            "type": "text",
+            "fields": {
+             "TEXT": ""
+            }
+           },
+           "block": {
+            "type": "val_foreground",
+            "fields": {},
+            "inputs": {}
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 30
+   }
+  ]
+ }
+}

@@ -1,0 +1,135 @@
+{
+ "blocks": {
+  "languageVersion": 0,
+  "blocks": [
+   {
+    "type": "trg_battery",
+    "fields": {
+     "OP": "LTE",
+     "VAL": 20
+    },
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "act_notify",
+       "fields": {},
+       "inputs": {
+        "A0": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": "🔋 배터리 부족"
+          }
+         }
+        },
+        "A1": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": "충전기를 연결하세요"
+          }
+         }
+        }
+       },
+       "next": {
+        "block": {
+         "type": "act_popup_pc",
+         "fields": {},
+         "inputs": {
+          "A0": {
+           "shadow": {
+            "type": "text",
+            "fields": {
+             "TEXT": "배터리 부족"
+            }
+           }
+          },
+          "A1": {
+           "shadow": {
+            "type": "text",
+            "fields": {
+             "TEXT": "휴대폰 배터리가 20% 이하입니다"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 30
+   },
+   {
+    "type": "trg_charging",
+    "fields": {
+     "STATE": "on"
+    },
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "act_notify",
+       "fields": {},
+       "inputs": {
+        "A0": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": "⚡ 충전 시작"
+          }
+         }
+        },
+        "A1": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": "충전기가 연결되었습니다"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 230
+   },
+   {
+    "type": "trg_battery",
+    "fields": {
+     "OP": "GTE",
+     "VAL": 90
+    },
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "act_notify",
+       "fields": {},
+       "inputs": {
+        "A0": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": "충전 완료"
+          }
+         }
+        },
+        "A1": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": "배터리 90% 이상, 충전기를 분리해도 됩니다"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 400
+   }
+  ]
+ }
+}

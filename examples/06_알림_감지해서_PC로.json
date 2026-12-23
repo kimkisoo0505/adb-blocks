@@ -1,0 +1,55 @@
+{
+ "blocks": {
+  "languageVersion": 0,
+  "blocks": [
+   {
+    "type": "trg_notification",
+    "fields": {
+     "TEXT": ""
+    },
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "act_popup_pc",
+       "fields": {},
+       "inputs": {
+        "A0": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": "알림"
+          }
+         },
+         "block": {
+          "type": "trg_event",
+          "fields": {
+           "K": "title"
+          },
+          "inputs": {}
+         }
+        },
+        "A1": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": ""
+          }
+         },
+         "block": {
+          "type": "trg_event",
+          "fields": {
+           "K": "value"
+          },
+          "inputs": {}
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 30
+   }
+  ]
+ }
+}

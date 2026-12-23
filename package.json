@@ -1,0 +1,18 @@
+{
+  "name": "adb-blocks",
+  "version": "1.0.0",
+  "description": "ADB 휴대폰 자동화를 블록 코딩으로",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tools/test-blocks.js",
+    "examples": "node tools/make-examples.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "blockly": "^13.5.1"
+  }
+}

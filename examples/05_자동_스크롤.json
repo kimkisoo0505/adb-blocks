@@ -1,0 +1,96 @@
+{
+ "blocks": {
+  "languageVersion": 0,
+  "blocks": [
+   {
+    "type": "trg_start",
+    "fields": {},
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "act_launch",
+       "fields": {},
+       "inputs": {
+        "A0": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": "com.android.chrome"
+          }
+         }
+        }
+       },
+       "next": {
+        "block": {
+         "type": "act_wait",
+         "fields": {},
+         "inputs": {
+          "A0": {
+           "shadow": {
+            "type": "math_number",
+            "fields": {
+             "NUM": 3
+            }
+           }
+          }
+         },
+         "next": {
+          "block": {
+           "type": "controls_repeat_ext",
+           "inputs": {
+            "TIMES": {
+             "shadow": {
+              "type": "math_number",
+              "fields": {
+               "NUM": 5
+              }
+             }
+            },
+            "DO": {
+             "block": {
+              "type": "act_swipedir",
+              "fields": {
+               "DIR": "UP"
+              },
+              "inputs": {},
+              "next": {
+               "block": {
+                "type": "act_wait",
+                "fields": {},
+                "inputs": {
+                 "A0": {
+                  "shadow": {
+                   "type": "math_number",
+                   "fields": {
+                    "NUM": 2
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           },
+           "next": {
+            "block": {
+             "type": "act_key",
+             "fields": {
+              "KEY": "HOME"
+             },
+             "inputs": {}
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 30
+   }
+  ]
+ }
+}

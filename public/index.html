@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>ADB 블록 자동화</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🤖</text></svg>">
+<script src="/blockly/blockly_compressed.js"></script>
+<script src="/blockly/blocks_compressed.js"></script>
+<script src="/blockly/javascript_compressed.js"></script>
+<script src="/blockly/msg/ko.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand">ADB 블록 자동화</div>
+  <div class="group">
+    <select id="device" title="기기"></select>
+    <button id="btnRefresh" title="기기 새로고침">⟳</button>
+    <button id="btnWireless" title="무선 ADB 연결">📶 무선</button>
+  </div>
+  <div class="group">
+    <button id="btnRun" class="primary">▶ 실행</button>
+    <button id="btnStop" class="danger" disabled>■ 중지</button>
+    <span id="runState" class="pill">대기</span>
+  </div>
+  <div class="group">
+    <input id="projName" placeholder="프로젝트 이름" value="내 자동화">
+    <button id="btnSave">💾 저장</button>
+    <button id="btnOpen">📂 열기</button>
+    <button id="btnExamples">✨ 예제</button>
+    <button id="btnNew">🗒 새로</button>
+  </div>
+  <div class="group right">
+    <button id="btnCode" title="생성된 코드 보기">{ } 코드</button>
+    <button id="btnSettings" title="설정">⚙</button>
+  </div>
+</header>
+
+<main>
+  <div id="blocklyDiv"></div>
+  <aside id="side">
+    <div class="tabs">
+      <button data-tab="screen" class="active">화면</button>
+      <button data-tab="state">상태</button>
+      <button data-tab="apps">앱 목록</button>
+      <button data-tab="shell">셸</button>
+    </div>
+    <section id="tab-screen" class="tab active">
+      <div class="row">
+        <button id="btnShot">📷 새로고침</button>
+        <label><input type="checkbox" id="autoShot"> 자동</label>
+        <select id="clickMode">
+          <option value="inspect">클릭: 좌표·요소 확인</option>
+          <option value="tap">클릭: 실제 탭</option>
+        </select>
+      </div>
+      <div id="screenWrap"><img id="screen" alt="화면을 불러오려면 새로고침을 누르세요"><div id="marker"></div></div>
+      <div class="row keys">
+        <button data-key="BACK">◁</button><button data-key="HOME">○</button><button data-key="APP_SWITCH">▢</button>
+        <button data-key="VOLUME_DOWN">🔉</button><button data-key="VOLUME_UP">🔊</button><button data-key="POWER">⏻</button>
+      </div>
+      <div id="inspect" class="inspect">화면을 클릭하면 좌표와 UI 요소 정보가 표시됩니다.</div>
+    </section>
+    <section id="tab-state" class="tab">
+      <div class="row"><button id="btnState">새로고침</button><label><input type="checkbox" id="withLight"> 조도센서 포함</label></div>
+      <table id="stateTable"></table>
+    </section>
+    <section id="tab-apps" class="tab">
+      <div class="row"><input id="appFilter" placeholder="검색"><label><input type="checkbox" id="appAll"> 시스템 앱</label><button id="btnApps">불러오기</button></div>
+      <ul id="appList"></ul>
+      <p class="hint">클릭하면 패키지 이름이 복사됩니다. 블록의 앱 칸에 붙여넣으세요.</p>
+    </section>
+    <section id="tab-shell" class="tab">
+      <div class="row"><input id="shellCmd" placeholder="예: getprop ro.product.model"><button id="btnShell">실행</button></div>
+      <pre id="shellOut"></pre>
+    </section>
+    <div class="logHead"><b>실행 로그</b><button id="btnClearLog">지우기</button></div>
+    <div id="log"></div>
+  </aside>
+</main>
+
+<div id="modal" class="modal hidden"><div class="box"><h3 id="modalTitle"></h3><div id="modalBody"></div><div class="actions" id="modalActions"></div></div></div>
+<div id="toast"></div>
+
+<script src="blocks.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

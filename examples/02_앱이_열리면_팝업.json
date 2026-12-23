@@ -1,0 +1,83 @@
+{
+ "blocks": {
+  "languageVersion": 0,
+  "blocks": [
+   {
+    "type": "trg_app_open",
+    "fields": {
+     "PKG": "com.google.android.youtube"
+    },
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "act_notify",
+       "fields": {},
+       "inputs": {
+        "A0": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": "⏰ 유튜브 알림"
+          }
+         }
+        },
+        "A1": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": "유튜브는 30분만 보기로 해요!"
+          }
+         }
+        }
+       },
+       "next": {
+        "block": {
+         "type": "act_log",
+         "fields": {},
+         "inputs": {
+          "A0": {
+           "shadow": {
+            "type": "text",
+            "fields": {
+             "TEXT": "유튜브 실행 감지"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 30
+   },
+   {
+    "type": "trg_app_close",
+    "fields": {
+     "PKG": "com.google.android.youtube"
+    },
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "act_log",
+       "fields": {},
+       "inputs": {
+        "A0": {
+         "shadow": {
+          "type": "text",
+          "fields": {
+           "TEXT": "유튜브 종료 감지"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 230
+   }
+  ]
+ }
+}

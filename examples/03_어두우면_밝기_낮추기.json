@@ -1,0 +1,104 @@
+{
+ "blocks": {
+  "languageVersion": 0,
+  "blocks": [
+   {
+    "type": "trg_light",
+    "fields": {
+     "OP": "LT",
+     "VAL": 10
+    },
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "act_brightness",
+       "fields": {},
+       "inputs": {
+        "A0": {
+         "shadow": {
+          "type": "math_number",
+          "fields": {
+           "NUM": 20
+          }
+         }
+        }
+       },
+       "next": {
+        "block": {
+         "type": "act_dark",
+         "fields": {
+          "ON": "true"
+         },
+         "inputs": {},
+         "next": {
+          "block": {
+           "type": "act_log",
+           "fields": {},
+           "inputs": {
+            "A0": {
+             "shadow": {
+              "type": "text",
+              "fields": {
+               "TEXT": "어두운 곳 감지 → 밝기 낮춤 + 다크모드"
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 30
+   },
+   {
+    "type": "trg_light",
+    "fields": {
+     "OP": "GT",
+     "VAL": 100
+    },
+    "inputs": {
+     "DO": {
+      "block": {
+       "type": "act_autobright",
+       "fields": {
+        "ON": "true"
+       },
+       "inputs": {},
+       "next": {
+        "block": {
+         "type": "act_dark",
+         "fields": {
+          "ON": "false"
+         },
+         "inputs": {},
+         "next": {
+          "block": {
+           "type": "act_log",
+           "fields": {},
+           "inputs": {
+            "A0": {
+             "shadow": {
+              "type": "text",
+              "fields": {
+               "TEXT": "밝은 곳 감지 → 자동 밝기"
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "x": 30,
+    "y": 260
+   }
+  ]
+ }
+}

@@ -9,6 +9,7 @@ const adb = require('./lib/adb');
 const engine = require('./lib/engine');
 const crawl = require('./lib/chrome');
 const mirror = require('./lib/mirror');
+const ocr = require('./lib/ocr');
 
 const PORT = Number(process.env.PORT) || 8787;
 adb.config.port = PORT;
@@ -134,7 +135,10 @@ const server = http.createServer(async (req, res) => {
       fs.writeFileSync(file, await dev.screenshotPng());
       return send(res, 200, { file });
     }
-    if (p === '/api/open-folder') {
+    if (p === '/api/ocr') {
+      const r = await ocr.recognizePng(await dev.screenshotPng(), q.lang || '');
+      return send(res, 200, { w: r.w, h: r.h, lines: r.lines.map(l => ({ text: l.text, box: l.box })) });
+    }    if (p === '/api/open-folder') {
       const dir = path.join(adb.DATA, ['screenshots', 'recordings', 'crawl', 'projects', 'downloads'].includes(q.name) ? q.name : '');
       fs.mkdirSync(dir, { recursive: true });
       execFile(process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open', [dir], () => {});

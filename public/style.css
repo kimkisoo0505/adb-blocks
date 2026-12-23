@@ -76,3 +76,7 @@ table.grid { border-collapse: collapse; width: 100%; font-size: 12px; }
 table.grid td { border: 1px solid #d8dee4; padding: 3px 5px; vertical-align: top; word-break: break-all; }
 table.grid td.n { color: #8c959f; width: 1%; white-space: nowrap; }
 #webInfo { margin-bottom: 6px; word-break: break-all; }
+.ocrBox { position: absolute; border: 1.5px solid #ffd33d; background: rgba(255, 211, 61, .15); border-radius: 3px; cursor: pointer; box-sizing: border-box; }
+.ocrBox:hover, .ocrBox.sel { background: rgba(255, 211, 61, .45); border-color: #ff9500; }
+.ocrLine { color: #0969da; text-decoration: none; }
+.ocrLine:hover { text-decoration: underline; }

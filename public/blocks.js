@@ -73,6 +73,7 @@
   block('trigger', 'trg_orientation', '화면이 %1 방향이 되면', [['d', 'STATE', [['가로', 'landscape'], ['세로', 'portrait']]]], 'hat', hat('orientation', b => `{state: '${F(b, 'STATE')}'}`));
   block('trigger', 'trg_screen_text', '화면에 글자 %1 이(가) 나타나면', [['f', 'TEXT', '확인']], 'hat', hat('screen_text', b => `{text: ${q(F(b, 'TEXT'))}}`), '트리거 값 x, y 로 그 글자 위치를 알 수 있습니다');
   block('trigger', 'trg_pixel', '화면 좌표 x %1 y %2 의 색이 %3 (허용오차 %4) 일 때', [['n', 'X', 100], ['n', 'Y', 200], ['f', 'COLOR', '#ffffff'], ['n', 'TOL', 20]], 'hat', hat('pixel', b => `{x: ${F(b, 'X')}, y: ${F(b, 'Y')}, color: ${q(F(b, 'COLOR'))}, tol: ${F(b, 'TOL')}}`));
+  block('trigger', 'trg_ocr_text', '🔤 화면 글자 인식(OCR)으로 %1 이(가) 보이면', [['f', 'TEXT', '승리']], 'hat', hat('ocr_text', b => `{text: ${q(F(b, 'TEXT'))}}`), '스크린샷 글자 인식으로 확인 (약 3초마다). 게임·이미지 속 글자도 됩니다. 트리거 값 x, y = 글자 위치');
   block('trigger', 'trg_web_text', '🌐 크롬 페이지에 글자 %1 이(가) 나타나면', [['f', 'TEXT', '재입고']], 'hat', hat('web_text', b => `{text: ${q(F(b, 'TEXT'))}}`), '휴대폰 크롬이 앞 화면일 때 페이지 내용을 확인합니다. 트리거 값: 페이지 주소, 제목');
   label('trigger', '🔋 상태');
   block('trigger', 'trg_battery', '배터리 %1 %2 % 일 때', [['d', 'OP', OPS], ['n', 'VAL', 20]], 'hat', hat('battery', b => `{op: '${F(b, 'OP')}', value: ${F(b, 'VAL')}}`));
@@ -135,6 +136,13 @@
   block('ui', 'val_screen_text', '화면의 모든 글자', [], 'str', b => val('(await A.screenText())'));
   block('ui', 'val_pixel', '화면 좌표 x %1 y %2 의 색 (#rrggbb)', [['N', 100], ['N', 200]], 'str', b => val(`(await A.pixel(${V(b, 'A0', 0)}, ${V(b, 'A1', 0)}))`));
   block('ui', 'val_color_near', '색 %1 이(가) %2 와 비슷한가? 오차 %3', [['T', '#ffffff'], ['T', '#fefefe'], ['N', 20]], 'bool', b => [`A.colorNear(${V(b, 'A0')}, ${V(b, 'A1')}, ${V(b, 'A2', 20)})`, O.FUNCTION_CALL]);
+  label('ui', '🔤 글자 인식 (OCR)');
+  block('ui', 'ocr_tap', '🔤 화면에서 글자 %1 을(를) 인식해서 누르기', [['T', '확인']], 'stmt', b => stmt(`await A.ocrTap(${V(b, 'A0')});`), '스크린샷의 글자를 인식(OCR)해 그 위치를 누릅니다. 화면 요소로 못 찾는 게임·이미지·영상 속 글자도 됩니다');
+  block('ui', 'ocr_find', '🔤 화면에 글자 %1 이(가) 보이는가 (OCR)', [['T', '완료']], 'bool', b => val(`(await A.ocrFind(${V(b, 'A0')}))`), '찾으면 "찾은 글자 위치" 블록으로 좌표를 꺼낼 수 있습니다');
+  block('ui', 'ocr_wait', '🔤 글자 %1 이(가) 보일 때까지 최대 %2 초 기다리기 (OCR)', [['T', '완료'], ['N', 10]], 'stmt', b => stmt(`await A.ocrWait(${V(b, 'A0')}, ${V(b, 'A1', 10)});`));
+  block('ui', 'ocr_pos', '🔤 찾은 글자 위치 %1', [['d', 'K', [['x', 'x'], ['y', 'y'], ['글자', 'text']]]], 'any', b => [`A.ocrPos('${F(b, 'K')}')`, O.FUNCTION_CALL], '마지막으로 찾은(보이는가/누르기/기다리기) 글자의 가운데 좌표');
+  block('ui', 'ocr_read', '🔤 화면 글자 모두 읽기 (OCR) 영역 x %1 y %2 너비 %3 높이 %4', [['N', 0], ['N', 0], ['N', 0], ['N', 0]], 'str', b => val(`(await A.ocrRead(${V(b, 'A0', 0)}, ${V(b, 'A1', 0)}, ${V(b, 'A2', 0)}, ${V(b, 'A3', 0)}))`), '너비·높이를 0 으로 두면 화면 전체. 화면 탭에서 "🔤 글자 인식"으로 위치를 확인할 수 있습니다');
+  block('ui', 'ocr_file', '🔤 이미지 파일 %1 의 글자 읽기', [['T', 'screenshots/shot.png']], 'str', b => val(`(await A.ocrFile(${V(b, 'A0')}))`), '문서\\ADB 블록 자동화 기준 경로 또는 전체 경로');
 
   // =============== 화면 / 전원 ===============
   block('screen', 'act_wake', '화면 켜기', [], 'stmt', b => stmt('await A.wake();'));
@@ -228,6 +236,7 @@
   block('web', 'web_exists', '요소 %1 이(가) 있는가', [['T', '.next']], 'bool', b => val(`(await A.webExists(${V(b, 'A0')}))`));
   block('web', 'web_has', '페이지에 글자 %1 이(가) 있는가', [['T', '품절']], 'bool', b => val(`(await A.webHas(${V(b, 'A0')}))`));
   block('web', 'web_analyze', '🔎 페이지 분석 (결과 인식)', [], 'any', b => val('(await A.webAnalyze())'), '제목, 제목줄, 링크 수, 반복되는 목록 후보(선택자)를 자동으로 찾아 로그에 보여 주고 값으로 돌려줍니다');
+  block('web', 'web_ocr', '🔤 웹 페이지 보이는 부분 글자 인식 (OCR)', [], 'str', b => val('(await A.ocrWeb())'), '이미지·캔버스로 된 글자를 읽을 때');
   block('web', 'web_eval', '페이지에서 자바스크립트 실행 %1', [['T', 'document.title']], 'any', b => val(`(await A.webEval(${V(b, 'A0')}))`), '고급: 식 또는 return 문');
   label('web', '👆 조작');
   block('web', 'web_click', '요소 %1 클릭', [['T', 'a.morelink']], 'stmt', b => stmt(`await A.webClick(${V(b, 'A0')});`));

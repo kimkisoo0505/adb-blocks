@@ -201,6 +201,41 @@ $('#btnMediaFolder').onclick = async () => {
   if (v) api('/api/open-folder?name=' + v, { method: 'POST' });
 };
 
+// 글자 인식(OCR): 화면 위에 인식한 글자 상자를 그리고, 누르면 블록으로 만들 수 있게 함
+function clearOcrBoxes() { document.querySelectorAll('.ocrBox').forEach(b => b.remove()); }
+function ocrPick(l) {
+  $('#inspect').innerHTML = `<b>인식한 글자</b> ${esc(l.text)}\n<b>위치</b> x=${Math.round(l.box.x + l.box.w / 2)}, y=${Math.round(l.box.y + l.box.h / 2)}\n` +
+    `<button id="ocrAddTap">+ 이 글자 인식해서 누르기 블록</button><button id="ocrAddFind">+ 보이는가 블록</button><button id="ocrAddTrg">+ 보이면 실행 트리거</button>`;
+  $('#ocrAddTap').onclick = () => addBlock('ocr_tap', { A0: l.text });
+  $('#ocrAddFind').onclick = () => addBlock('ocr_find', { A0: l.text });
+  $('#ocrAddTrg').onclick = () => addBlock('trg_ocr_text', {}, { TEXT: l.text });
+}
+$('#btnOcr').onclick = async () => {
+  if (!serial()) return toast('기기를 먼저 연결하세요');
+  clearOcrBoxes();
+  $('#inspect').textContent = '글자 인식 중…';
+  try {
+    const r = await api('/api/ocr?' + sq());
+    if (!live.running) await loadShot();
+    const el = live.running ? $('#live') : $('#screen');
+    const rect = el.getBoundingClientRect(), s = rect.width / r.w;
+    for (const l of r.lines) {
+      if (!l.box) continue;
+      const b = document.createElement('div');
+      b.className = 'ocrBox';
+      b.title = l.text;
+      Object.assign(b.style, { left: el.offsetLeft + l.box.x * s + 'px', top: el.offsetTop + l.box.y * s + 'px', width: Math.max(6, l.box.w * s) + 'px', height: Math.max(6, l.box.h * s) + 'px' });
+      b.onclick = ev => { ev.stopPropagation(); document.querySelectorAll('.ocrBox.sel').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); ocrPick(l); };
+      $('#screenWrap').appendChild(b);
+    }
+    $('#inspect').innerHTML = r.lines.length
+      ? `<b>${r.lines.length}줄 인식</b> — 화면의 노란 상자나 아래 글자를 누르면 블록으로 만들 수 있어요. <button id="ocrClear">상자 지우기</button>\n` + r.lines.map((l, i) => `<a href="#" class="ocrLine" data-i="${i}">${esc(l.text)}</a>`).join('\n')
+      : '인식한 글자가 없습니다.';
+    document.querySelectorAll('.ocrLine').forEach(a => a.onclick = ev => { ev.preventDefault(); ocrPick(r.lines[+a.dataset.i]); });
+    if ($('#ocrClear')) $('#ocrClear').onclick = clearOcrBoxes;
+  } catch (e) { $('#inspect').textContent = '글자 인식 실패: ' + e.message; }
+};
+
 let dragStart = null;
 function imgCoords(e) {
   // 실시간 영상(canvas)은 축소되어 있으므로 실제 휴대폰 해상도로 바꿈
@@ -212,7 +247,7 @@ function imgCoords(e) {
 }
 const screenReady = () => (live.running ? $('#live').width > 0 : $('#screen').naturalWidth > 0);
 for (const id of ['#screen', '#live']) {
-  $(id).addEventListener('mousedown', e => { e.preventDefault(); dragStart = { ...imgCoords(e), t: Date.now() }; });
+  $(id).addEventListener('mousedown', e => { e.preventDefault(); clearOcrBoxes(); dragStart = { ...imgCoords(e), t: Date.now() }; });
   $(id).addEventListener('mouseup', e => onScreenUp(e));
 }
 async function onScreenUp(e) {

@@ -14,7 +14,7 @@
     // 앱
     act_grant: [[0, 22, 'no', 'Android 6 미만은 실행 중 권한이 없습니다 (설치할 때 모두 허용됨)']],
     // 입력
-    act_text: [[0, 23, 'part', '영문·숫자는 되지만 한글은 Android 7부터 (그 전은 ADBKeyBoard 앱 필요)']],
+    act_text: [[0, 23, 'part', '영문·숫자는 되지만 한글은 ADBKeyBoard 앱이 있어야 합니다 (Android 7+ 는 앱 없이도 클립보드 방식으로 됨)']],
     act_paste: [[0, 23, 'no', '붙여넣기 키는 Android 7부터']],
     val_clip_get: [[29, MAX, 'part', 'Android 10+ 는 기기에 따라 클립보드 읽기가 막혀 빈 글자가 올 수 있습니다']],
     // 화면

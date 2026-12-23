@@ -97,7 +97,10 @@ function showWindow() {
 function quit() {
   quitting = true;
   try { engine && engine.stopProgram(); } catch {}
-  app.quit();
+  // 한글 입력 때문에 바꿔 둔 휴대폰 키보드를 원래대로 (최대 2초)
+  let done = false; const end = () => { if (!done) { done = true; app.quit(); } };
+  try { require('../lib/helper').restoreAll().finally(end); } catch { end(); }
+  setTimeout(end, 2000);
 }
 
 function createTray() {

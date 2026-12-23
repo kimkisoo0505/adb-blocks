@@ -240,7 +240,10 @@ window.HELP = [
 <h3>휴대폰 알림이 안 떠요</h3>
 <p>Android 9 미만은 ADB 로 알림을 못 띄워서, 휴대폰 화면 팝업(브라우저)으로 대신 보여 줍니다.</p>
 <h3>한글 입력이 안 돼요</h3>
-<p>Android 7 이상은 클립보드 붙여넣기 방식으로 한글이 입력됩니다 (따로 설치할 것 없음). 입력칸을 먼저 눌러 커서를 둔 뒤 입력하세요. Android 7 미만은 <a href="https://github.com/senzhk/ADBKeyBoard" target="_blank">ADBKeyBoard</a> 앱이 필요합니다.</p>
+<p>입력칸을 먼저 눌러 커서를 둔 뒤 입력하세요. 한글 입력 방법은 자동으로 고릅니다.</p>
+<ul><li>휴대폰에 <a href="https://github.com/senzhk/ADBKeyBoard" target="_blank">ADBKeyBoard</a> 앱이 있으면 그것으로 입력합니다 (가장 빠름, 클립보드를 건드리지 않음). 입력하는 동안만 잠깐 ADBKeyBoard 로 바뀌고, 4초 동안 입력이 없으면 원래 키보드로 돌아옵니다.</li>
+<li>없으면 클립보드에 넣고 붙여넣습니다 (Android 7+, 설치 필요 없음).</li></ul>
+<p>설치: ADBKeyBoard 저장소의 ADBKeyboard.apk 를 받아 <b>파일</b> 탭이나 "APK 설치" 블록으로 설치한 뒤, 셸 탭에서 <code>ime enable com.android.adbkeyboard/.AdbIME</code> (기본 키보드로 바꿀 필요는 없음).</p>
 <h3>크롤러가 안 돼요</h3>
 <p>PC 크롬의 <code>chrome://inspect</code> 가 같은 휴대폰에 연결되어 있으면 충돌할 수 있어요. 휴대폰 크롬을 한 번 열어 두면 더 잘 연결됩니다.</p>
 <h3>그래도 안 되면</h3>

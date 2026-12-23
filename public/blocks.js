@@ -208,7 +208,11 @@
 
   // =============== 웹 크롤러 (휴대폰 크롬) ===============
   const SEL_TIP = 'CSS 선택자. 끝에 @속성 을 붙이면 속성 값 (예: a@href, img@src). "크롤러" 탭에서 페이지 분석으로 찾을 수 있습니다';
-  label('web', '🌐 페이지 열기');
+  label('web', '🧍 사람처럼 (봇 감지 피하기)');
+  block('web', 'human_on', '🧍 사람처럼 동작 %1 대기 %2 ~ %3 초 터치 흔들기 ±%4 px 타자 간격 %5 ~ %6 ms', [['d', 'ON', [['켜기', 'true'], ['끄기', 'false']]], ['n', 'MIN', 0.6], ['n', 'MAX', 2], ['n', 'JIT', 12], ['n', 'TMIN', 60], ['n', 'TMAX', 220]], 'stmt',
+    b => stmt(`A.human(${F(b, 'ON')}, {minDelay: ${F(b, 'MIN')}, maxDelay: ${F(b, 'MAX')}, jitter: ${F(b, 'JIT')}, typeMin: ${F(b, 'TMIN')}, typeMax: ${F(b, 'TMAX')}});`),
+    '켜면 이후 동작이 사람처럼 바뀝니다: 동작 사이 랜덤 대기(가끔 길게), 요소 안 랜덤 위치를 실제 터치, 손가락으로 끌어 스크롤, 한 글자씩 입력, 페이지를 연 뒤 읽는 척. 휴대폰 좌표 탭·스와이프도 위치와 속도가 흔들립니다');
+  block('web', 'act_wait_random', '⏳ %1 ~ %2 초 사이 랜덤 대기', [['N', 1], ['N', 3]], 'stmt', b => stmt(`await A.waitRandom(${V(b, 'A0', 1)}, ${V(b, 'A1', 3)});`));  label('web', '🌐 페이지 열기');
   block('web', 'web_open', '🌐 크롬에서 %1 열기 %2', [['T', 'https://news.ycombinator.com'], ['d', 'NEW', [['현재 탭', 'false'], ['새 탭', 'true']]]], 'stmt', b => stmt(`await A.webOpen(${V(b, 'A0')}, ${F(b, 'NEW')});`), '휴대폰 크롬으로 페이지를 열고 다 읽힐 때까지 기다립니다');
   block('web', 'web_nav', '페이지 %1', [['d', 'M', [['뒤로 가기', 'back'], ['새로고침', 'reload'], ['로딩 끝날 때까지 기다리기', 'load']]]], 'stmt', b => stmt({ back: 'await A.webBack();', reload: 'await A.webReload();', load: 'await A.webWaitLoad();' }[F(b, 'M')]));
   block('web', 'web_wait_for', '요소 %1 이(가) 나타날 때까지 최대 %2 초 기다리기', [['T', '.item'], ['N', 10]], 'stmt', b => stmt(`await A.webWaitFor(${V(b, 'A0')}, ${V(b, 'A1', 10)});`));
@@ -241,6 +245,7 @@
 
   // =============== 흐름 ===============
   block('flow', 'act_wait', '⏳ %1 초 기다리기', [['N', 1]], 'stmt', b => stmt(`await A.wait(${V(b, 'A0', 1)});`));
+  block('flow', 'act_wait_random2', '⏳ %1 ~ %2 초 사이 랜덤 대기', [['N', 1], ['N', 3]], 'stmt', b => stmt(`await A.waitRandom(${V(b, 'A0', 1)}, ${V(b, 'A1', 3)});`));
   block('flow', 'act_wait_until', '%1 이(가) 참이 될 때까지 기다리기', [['B']], 'stmt', b => stmt(`while (!(${V(b, 'A0', 'false')})) { await A.waitMs(500); }`));
   block('flow', 'act_stop', '⏹ 프로그램 중지', [], 'stmt', b => stmt('await A.stop();'));
 

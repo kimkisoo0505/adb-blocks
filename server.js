@@ -99,7 +99,8 @@ async function setupAdb() {
 }
 
 // ---------- 라우팅 ----------
-const server = http.createServer(async (req, res) => {
+async function handle(req, res) {
+  const remoteReq = !!req.socket.adbRemote; // 다른 PC 에서 들어온 요청
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;
   const q = Object.fromEntries(url.searchParams);
@@ -111,7 +112,26 @@ const server = http.createServer(async (req, res) => {
 
     const dev = new adb.Device(q.serial || '');
 
-    // ---------- 실시간 미러링 · 빠른 입력 · 녹화 ----------
+    // 다른 PC 에서는 이 PC 의 실행 파일 경로 같은 설정을 바꿀 수 없음
+    if (remoteReq && ((p === '/api/config' && req.method === 'POST') || p === '/api/setup-adb')) return send(res, 403, { error: '이 설정은 프로그램이 설치된 PC 에서만 바꿀 수 있습니다' });
+    if (p === '/api/remote') {
+      if (req.method === 'POST') {
+        if (remoteReq) return send(res, 403, { error: '원격 접속 설정은 이 PC 에서만 바꿀 수 있습니다' });
+        const b = await readBody(req);
+        const cur = remoteCfg();
+        adb.config.remote = {
+          enabled: !!b.enabled, port: Number(b.port) || cur.port, user: String(b.user || cur.user).trim() || 'admin',
+          password: b.password !== undefined ? String(b.password) : cur.password,
+        };
+        if (adb.config.remote.enabled && !adb.config.remote.password) adb.config.remote.password = crypto.randomBytes(6).toString('base64url');
+        adb.saveConfig();
+        try { if (adb.config.remote.enabled) await startRemote(); else stopRemote(); }
+        catch (e) { adb.config.remote.enabled = false; adb.saveConfig(); return send(res, 400, { error: e.message }); }
+      }
+      const st = remoteStatus();
+      if (remoteReq) delete st.password;
+      return send(res, 200, { ...st, isRemote: remoteReq });
+    }    // ---------- 실시간 미러링 · 빠른 입력 · 녹화 ----------
     if (p === '/api/mirror') return mirror.stream(q.serial || '', req, res, q.quality || 'mid');
     if (p === '/api/mirror/size') return send(res, 200, await mirror.streamSize(q.serial || '', q.quality || 'mid'));
     if (p === '/api/fast-input') {
@@ -284,8 +304,63 @@ const server = http.createServer(async (req, res) => {
   } catch (e) {
     send(res, 500, { error: e.message });
   }
-});
+}
+const server = http.createServer(handle);
 
+// ---------- 다른 PC 에서 접속 (웹 서버 모드) ----------
+// 이 PC 의 앱은 127.0.0.1 로만 쓰고, 켜면 같은 네트워크의 다른 PC 가 http://<이 PC IP>:<포트> 로 접속할 수 있습니다.
+// 휴대폰을 조작할 수 있으므로 반드시 아이디·비밀번호(HTTP 기본 인증)를 거칩니다.
+const os = require('os');
+const crypto = require('crypto');
+let remoteServer = null;
+function remoteCfg() {
+  const r = adb.config.remote || {};
+  return { enabled: !!r.enabled, port: Number(r.port) || 8790, user: r.user || 'admin', password: r.password || '' };
+}
+function lanUrls(port) {
+  const out = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+    for (const a of list || []) if (a.family === 'IPv4' && !a.internal && !/^169\.254\./.test(a.address)) out.push({ name, url: `http://${a.address}:${port}` });
+  }
+  return out;
+}
+function remoteStatus() {
+  const c = remoteCfg();
+  return { ...c, password: c.password, running: !!(remoteServer && remoteServer.listening), urls: remoteServer && remoteServer.listening ? lanUrls(c.port) : [] };
+}
+function checkAuth(req) {
+  const c = remoteCfg();
+  const h = req.headers.authorization || '';
+  if (!h.startsWith('Basic ') || !c.password) return false;
+  const [u, ...rest] = Buffer.from(h.slice(6), 'base64').toString('utf8').split(':');
+  const a = Buffer.from(u + ':' + rest.join(':')), b = Buffer.from(c.user + ':' + c.password);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+const failures = new Map(); // ip -> { n, until } 비밀번호 무작위 대입 막기
+function remoteHandle(req, res) {
+  req.socket.adbRemote = true;
+  const ip = req.socket.remoteAddress || '';
+  const f = failures.get(ip);
+  if (f && f.until > Date.now()) { res.writeHead(429, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('잠시 후 다시 시도하세요'); }
+  if (!checkAuth(req)) {
+    if (req.headers.authorization) { const n = (f ? f.n : 0) + 1; failures.set(ip, { n, until: n >= 5 ? Date.now() + 60000 : 0 }); }
+    res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="ADB Blocks", charset="UTF-8"', 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('아이디와 비밀번호가 필요합니다');
+  }
+  failures.delete(ip);
+  return handle(req, res);
+}
+function startRemote() {
+  return new Promise((resolve, reject) => {
+    stopRemote();
+    const c = remoteCfg();
+    if (!c.password) return reject(new Error('비밀번호를 정하세요'));
+    const s = http.createServer(remoteHandle);
+    s.once('error', e => reject(new Error(e.code === 'EADDRINUSE' ? `포트 ${c.port} 를 이미 다른 프로그램이 쓰고 있습니다` : e.message)));
+    s.listen(c.port, '0.0.0.0', () => { remoteServer = s; resolve(remoteStatus()); });
+  });
+}
+function stopRemote() { if (remoteServer) { try { remoteServer.close(); remoteServer.closeAllConnections && remoteServer.closeAllConnections(); } catch (_) {} remoteServer = null; } }
 // 지정 포트가 사용 중이면 다음 포트를 시도합니다. 실제 포트를 돌려줍니다.
 function start(port = PORT, tries = 10) {
   return new Promise((resolve, reject) => {
@@ -303,10 +378,17 @@ function start(port = PORT, tries = 10) {
   });
 }
 
-module.exports = { start, server };
+// 앱이 켜질 때 원격 접속이 켜져 있으면 같이 시작
+async function startAll(port) {
+  const p = await start(port);
+  if (remoteCfg().enabled) startRemote().then(s => console.log('  다른 PC 접속: ' + s.urls.map(u => u.url).join(', '))).catch(e => console.error('  원격 접속 시작 실패: ' + e.message));
+  return p;
+}
+
+module.exports = { start: startAll, server, remoteStatus, _remoteHandle: remoteHandle }; // _remoteHandle: 인증 테스트용
 
 if (require.main === module) {
-  start().then(port => {
+  startAll().then(port => {
     const u = `http://localhost:${port}`;
     console.log(`\n  ADB 블록 자동화 실행 중 → ${u}\n  (이 창을 닫으면 자동화도 멈춥니다)\n`);
     if (!process.argv.includes('--no-open')) {

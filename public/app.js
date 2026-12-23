@@ -427,15 +427,45 @@ $('#btnExamples').onclick = () => pickList('예제 불러오기 (현재 작업�
 $('#btnNew').onclick = () => { if (confirm('작업 공간을 비울까요?')) { workspace.clear(); $('#projName').value = '내 자동화'; } };
 
 // 설정
+function remoteHtml(rs) {
+  if (rs.isRemote) return `<div class="note">🌐 지금 다른 PC 에서 접속 중입니다. 원격 접속 설정은 프로그램이 설치된 PC 에서만 바꿀 수 있습니다.</div>`;
+  const urls = rs.urls.length ? rs.urls.map(u => `<div><code>${esc(u.url)}</code> <button type="button" class="copyUrl" data-u="${esc(u.url)}">복사</button> <small>${esc(u.name)}</small></div>`).join('') : '';
+  return `
+    <label class="chk"><input type="checkbox" id="rmOn" ${rs.enabled ? 'checked' : ''}> <b>다른 PC 에서 접속 허용 (웹 서버)</b></label>
+    <p class="hint">같은 와이파이·공유기에 연결된 다른 PC 의 브라우저(크롬·엣지)에서 이 프로그램을 그대로 쓸 수 있습니다.</p>
+    <div class="grid2">
+      <label>포트</label><input id="rmPort" type="number" value="${rs.port}">
+      <label>아이디</label><input id="rmUser" value="${esc(rs.user)}">
+      <label>비밀번호</label><div><input id="rmPass" value="${esc(rs.password)}" placeholder="비우면 자동으로 만듭니다"> <button type="button" id="rmGen">새로 만들기</button></div>
+    </div>
+    ${rs.running ? `<div class="note ok">✅ 접속 주소 (다른 PC 브라우저에 입력)${urls}</div>` : rs.enabled ? '<div class="note">⚠ 켜져 있지만 시작하지 못했습니다. 저장을 다시 눌러 보세요.</div>' : ''}
+    <p class="hint">⚠ 접속한 사람은 휴대폰 조작과 자동화 실행을 모두 할 수 있습니다. 믿을 수 있는 사람에게만 비밀번호를 알려 주세요.
+    처음 켜면 Windows 방화벽 허용 창이 뜰 수 있습니다 → <b>개인 네트워크 허용</b>을 누르세요.</p>`;
+}
 $('#btnSettings').onclick = async () => {
-  const c = await api('/api/config');
-  const r = await modal('설정', `
-    <label>ADB 경로 (비우면 자동 탐색)</label><input id="cfgAdb" value="${esc(c.adbPath)}" placeholder="C:\\platform-tools\\adb.exe">
+  const [c, rs] = await Promise.all([api('/api/config'), api('/api/remote').catch(() => ({ isRemote: true }))]);
+  const show = modal('⚙ 설정', `
+    <h4>📱 ADB</h4>
+    <label>ADB 경로 (비우면 자동 탐색)</label><input id="cfgAdb" value="${esc(c.adbPath)}" placeholder="C:\\platform-tools\\adb.exe" ${rs.isRemote ? 'disabled' : ''}>
     <p class="hint">현재 사용 중: ${esc(c.resolved)}</p>
-    <label>트리거 감시 주기 (ms)</label><input id="cfgPoll" type="number" value="${c.pollInterval}">
-    <p class="hint">짧을수록 반응이 빠르지만 휴대폰 부담이 늘어납니다. 기본 1500</p>`,
-    [{ text: 'ADB 다시 설치', value: 'setup' }, { text: '취소' }, { text: '저장', cls: 'primary', value: 'save' }]);
-  if (r === 'save') { await api('/api/config', { method: 'POST', body: { adbPath: document.getElementById('cfgAdb').value.trim(), pollInterval: +document.getElementById('cfgPoll').value } }); toast('저장됨'); refreshDevices(); }
+    <label>트리거 감시 주기 (ms)</label><input id="cfgPoll" type="number" value="${c.pollInterval}" ${rs.isRemote ? 'disabled' : ''}>
+    <p class="hint">트리거(앱 실행·밝기 등)를 몇 ms 마다 확인할지. 짧을수록 반응이 빠르지만 휴대폰 부담이 늘어납니다. 기본 1500</p>
+    <h4>🌐 원격 접속</h4>${remoteHtml(rs)}`,
+    rs.isRemote ? [{ text: '닫기' }] : [{ text: 'ADB 다시 설치', value: 'setup' }, { text: '취소' }, { text: '저장', cls: 'primary', value: 'save' }]);
+  // 모달 안 버튼
+  document.querySelectorAll('.copyUrl').forEach(b => b.onclick = () => { navigator.clipboard.writeText(b.dataset.u); toast('복사됨: ' + b.dataset.u); });
+  if ($('#rmGen')) $('#rmGen').onclick = () => { const a = new Uint8Array(6); crypto.getRandomValues(a); $('#rmPass').value = btoa(String.fromCharCode(...a)).replace(/[+/=]/g, '').slice(0, 8); };
+  const r = await show;
+  if (r === 'save') {
+    await api('/api/config', { method: 'POST', body: { adbPath: $('#cfgAdb').value.trim(), pollInterval: +$('#cfgPoll').value } });
+    try {
+      const st = await api('/api/remote', { method: 'POST', body: { enabled: $('#rmOn').checked, port: +$('#rmPort').value, user: $('#rmUser').value, password: $('#rmPass').value } });
+      if (st.running) {
+        await modal('🌐 다른 PC 에서 접속', `<p>다른 PC 의 브라우저에 아래 주소를 입력하세요.</p>${st.urls.map(u => `<p><code style="font-size:15px">${esc(u.url)}</code></p>`).join('')}<p>아이디 <b>${esc(st.user)}</b> · 비밀번호 <b>${esc(st.password)}</b></p>`);
+      } else toast('저장됨');
+    } catch (e) { toast('원격 접속: ' + e.message); }
+    refreshDevices();
+  }
   if (r === 'setup') { toast('다운로드 중...'); await api('/api/setup-adb', { method: 'POST' }); toast('완료'); refreshDevices(); }
 };
 

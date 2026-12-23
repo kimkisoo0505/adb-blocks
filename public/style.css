@@ -80,3 +80,11 @@ table.grid td.n { color: #8c959f; width: 1%; white-space: nowrap; }
 .ocrBox:hover, .ocrBox.sel { background: rgba(255, 211, 61, .45); border-color: #ff9500; }
 .ocrLine { color: #0969da; text-decoration: none; }
 .ocrLine:hover { text-decoration: underline; }
+.modal h4 { margin: 14px 0 6px; font-size: 14px; border-top: 1px solid #eaeef2; padding-top: 10px; }
+.modal h4:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+.modal .chk { display: flex; gap: 6px; align-items: center; }
+.modal .grid2 { display: grid; grid-template-columns: 80px 1fr; gap: 6px 8px; align-items: center; margin: 6px 0; }
+.modal .grid2 label { margin: 0; }
+.note { background: #fff8c5; border: 1px solid #eac54f; border-radius: 6px; padding: 6px 8px; margin: 6px 0; font-size: 13px; }
+.note.ok { background: #dafbe1; border-color: #4ac26b; }
+.note code { user-select: all; }

@@ -286,7 +286,7 @@
   };
 
   const CAT_NAMES = { trigger: '⚡ 트리거', popup: '💬 팝업·알림', app: '📱 앱', input: '👆 터치·입력', ui: '🔍 화면 요소', screen: '🖥 화면·전원', net: '📶 연결·소리', phone: '📞 전화·문자', info: '📊 기기 정보', web: '🌐 웹 크롤러', sys: '🛠 파일·시스템', flow: '⏳ 대기·흐름' };
-  const cats = Object.keys(CAT_NAMES).map(k => ({ kind: 'category', name: CAT_NAMES[k], colour: COLORS[k], contents: toolbox[k] }));
+  const cats = Object.keys(CAT_NAMES).map(k => ({ kind: 'category', name: CAT_NAMES[k], colour: COLORS[k], contents: (window.CAT_HELP && CAT_HELP[k] ? [{ kind: 'label', text: CAT_HELP[k], 'web-class': 'catHelp' }] : []).concat(toolbox[k]) }));
   const blk = (type, inputs, fields) => ({ kind: 'block', type, inputs, fields });
   cats.push({ kind: 'sep' });
   cats.push({ kind: 'category', name: '논리', categorystyle: 'logic_category', contents: [blk('controls_if'), blk('controls_if', undefined, undefined), blk('logic_compare'), blk('logic_operation'), blk('logic_negate'), blk('logic_boolean'), blk('logic_ternary')].map((b, i) => i === 1 ? { kind: 'block', type: 'controls_if', extraState: { hasElse: true } } : b) });

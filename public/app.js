@@ -39,6 +39,7 @@ const workspace = Blockly.inject('blocklyDiv', {
   renderer: 'zelos',
 });
 workspace.addChangeListener(Blockly.Events.disableOrphans);
+registerBlockHelp();
 
 const AUTOSAVE = 'adbblocks.autosave';
 function wsState() { return Blockly.serialization.workspaces.save(workspace); }
@@ -61,12 +62,33 @@ async function refreshDevices() {
     if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
     const bad = list.find(d => d.state === 'unauthorized');
     if (bad) toast('휴대폰 화면에서 "USB 디버깅 허용"을 눌러주세요');
+    showDeviceHelp(!list.length ? 'none' : bad && !list.some(d => d.state === 'device') ? 'auth' : '');
   } catch (e) {
     const r = await modal('ADB를 찾을 수 없습니다', `<p>${esc(e.message)}</p><p>Google 공식 platform-tools 를 자동으로 내려받아 설치할까요?</p>`, [{ text: '취소' }, { text: 'ADB 자동 설치', cls: 'primary', value: 1 }]);
     if (r) { toast('설치 중...'); await api('/api/setup-adb', { method: 'POST' }); toast('ADB 설치 완료'); refreshDevices(); }
   }
 }
 $('#btnRefresh').onclick = refreshDevices;
+// 휴대폰이 없거나 허용 전일 때 화면 자리에 할 일을 안내
+let lastDevState = null;
+function showDeviceHelp(kind) {
+  const box = $('#noDevice');
+  if (!box) return;
+  box.classList.toggle('on', !!kind);
+  if (kind === 'none') box.innerHTML = `<div><b>📱 휴대폰이 연결되지 않았어요</b><br>
+    ① 휴대폰 <b>설정 → 개발자 옵션 → USB 디버깅</b> 켜기<br>
+    ② USB 케이블로 PC 에 연결 (데이터 케이블)<br>
+    ③ 휴대폰에 뜨는 <b>"USB 디버깅 허용"</b> 누르기<br>
+    <small>개발자 옵션이 없으면: 설정 → 휴대전화 정보 → 소프트웨어 정보 → 빌드 번호 7번 누르기</small><br>
+    <button id="ndRefresh">⟳ 다시 찾기</button> <button id="ndWireless">📶 무선으로 연결</button> <button id="ndHelp">❓ 자세히</button></div>`;
+  if (kind === 'auth') box.innerHTML = `<div><b>🔐 휴대폰에서 허용을 눌러 주세요</b><br>휴대폰 화면에 <b>"USB 디버깅을 허용하시겠습니까?"</b> 창이 떠 있어요.<br><b>"이 컴퓨터에서 항상 허용"</b>을 체크하고 <b>허용</b>을 누르세요.<br>창이 안 보이면 케이블을 뺐다가 다시 꽂아 보세요.<br><button id="ndRefresh">⟳ 다시 찾기</button></div>`;
+  if ($('#ndRefresh')) $('#ndRefresh').onclick = refreshDevices;
+  if ($('#ndWireless')) $('#ndWireless').onclick = () => $('#btnWireless').click();
+  if ($('#ndHelp')) $('#ndHelp').onclick = () => showHelp('trouble');
+  // 연결되면 실시간 화면 자동 시작
+  if (lastDevState !== null && lastDevState !== '' && kind === '' && serial() && !live.running && LiveMirror.supported()) startLive();
+  lastDevState = kind;
+}
 
 $('#btnWireless').onclick = async () => {
   const r = await modal('무선 ADB 연결', `
@@ -286,7 +308,7 @@ async function onScreenUp(e) {
   if (el && el.id) $('#addTapId').onclick = () => addBlock('act_tap_el', { A0: el.id }, { BY: 'id' });
   if (el && el.desc) $('#addTapDesc').onclick = () => addBlock('act_tap_el', { A0: el.desc }, { BY: 'desc' });
 }
-function addBlock(type, values = {}, fields = {}) {
+function addBlock(type, values = {}, fields = {}, quiet) {
   const state = { type, fields, inputs: {} };
   for (const [k, v] of Object.entries(values)) {
     state.inputs[k] = { shadow: typeof v === 'number' ? { type: 'math_number', fields: { NUM: v } } : { type: 'text', fields: { TEXT: v } } };
@@ -295,7 +317,9 @@ function addBlock(type, values = {}, fields = {}) {
   const m = workspace.getMetricsManager().getViewMetrics(true);
   b.moveTo(new Blockly.utils.Coordinate(m.left + 60, m.top + 60));
   b.select();
-  toast('블록을 추가했습니다. 트리거 블록 안으로 끌어다 넣으세요');
+  if (!quiet) toast('블록을 추가했습니다. 트리거 블록 안으로 끌어다 넣으세요');
+  else toast('블록을 놓았습니다. 트리거 블록 안으로 끌어다 넣으세요');
+  return b;
 }
 document.querySelectorAll('.keys button').forEach(b => b.onclick = async () => {
   await api('/api/fast-input?' + sq(), { method: 'POST', body: { type: 'key', key: b.dataset.key } });
@@ -319,14 +343,100 @@ async function loadDeviceState() {
 $('#btnState').onclick = loadDeviceState;
 
 // 앱 목록
-let apps = [];
+// ---------- 📦 앱 목록 패널 (항상 옆에 띄워 둠) ----------
+let apps = [], fgPkg = '';
 function renderApps() {
-  const f = $('#appFilter').value.toLowerCase();
-  $('#appList').innerHTML = apps.filter(a => a.toLowerCase().includes(f)).map(a => `<li>${esc(a)}</li>`).join('');
+  const f = $('#appFilter').value.trim().toLowerCase();
+  const list = apps.map(p => ({ p, n: appName(p) }))
+    .filter(a => !f || a.p.toLowerCase().includes(f) || a.n.toLowerCase().includes(f))
+    .sort((a, b) => (a.p === fgPkg ? -1 : b.p === fgPkg ? 1 : a.n.localeCompare(b.n, 'ko')));
+  $('#appList').innerHTML = list.length ? list.map(a => `<li draggable="true" data-pkg="${esc(a.p)}" class="${a.p === fgPkg ? 'fg' : ''}" title="끌어서 작업 공간에 놓으면 '앱 열기' 블록">
+      <span class="nm">${esc(a.n)}</span><span class="pk">${esc(a.p)}</span>
+      <span class="acts"><button data-a="open" title="휴대폰에서 열기">▶</button><button data-a="stop" title="강제 종료">■</button><button data-a="block" title="'앱 열기' 블록 추가">＋</button><button data-a="trg" title="'앱이 실행되었을 때' 트리거 추가">⚡</button><button data-a="copy" title="패키지 이름 복사">복사</button></span></li>`).join('')
+    : `<li class="hint">${apps.length ? '검색 결과가 없습니다' : serial() ? '⟳ 를 눌러 앱 목록을 불러오세요' : '휴대폰을 연결하면 앱 목록이 보여요'}</li>`;
 }
-$('#btnApps').onclick = async () => { apps = await api(`/api/packages?${sq()}&all=${$('#appAll').checked ? 1 : 0}`); renderApps(); };
+async function loadApps() {
+  if (!serial()) { apps = []; return renderApps(); }
+  $('#appList').innerHTML = '<li class="hint">불러오는 중…</li>';
+  try { apps = await api(`/api/packages?${sq()}&all=${$('#appAll').checked ? 1 : 0}`); } catch (e) { apps = []; }
+  renderApps();
+}
+$('#btnApps').onclick = loadApps;
+$('#appAll').onchange = loadApps;
 $('#appFilter').oninput = renderApps;
-$('#appList').onclick = e => { if (e.target.tagName === 'LI') { navigator.clipboard.writeText(e.target.textContent); toast('복사됨: ' + e.target.textContent); } };
+async function appAction(a, pkg) {
+  if (a === 'open') { await api('/api/shell?' + sq(), { method: 'POST', body: { cmd: `monkey -p ${pkg} -c android.intent.category.LAUNCHER 1` } }); toast(appName(pkg) + ' 열기'); }
+  if (a === 'stop') { await api('/api/shell?' + sq(), { method: 'POST', body: { cmd: `am force-stop ${pkg}` } }); toast(appName(pkg) + ' 종료'); }
+  if (a === 'block') addBlock('act_launch', { A0: pkg });
+  if (a === 'trg') addBlock('trg_app_open', {}, { PKG: pkg });
+  if (a === 'copy') { navigator.clipboard.writeText(pkg); toast('복사됨: ' + pkg); }
+}
+$('#appList').onclick = e => {
+  const b = e.target.closest('button'), li = e.target.closest('li[data-pkg]');
+  if (b && li) { e.stopPropagation(); appAction(b.dataset.a, li.dataset.pkg); }
+};
+$('#appList').ondblclick = e => { const li = e.target.closest('li[data-pkg]'); if (li) appAction('block', li.dataset.pkg); };
+$('#appList').addEventListener('dragstart', e => { const li = e.target.closest('li[data-pkg]'); if (li) { e.dataTransfer.setData('text/x-adb-pkg', li.dataset.pkg); e.dataTransfer.effectAllowed = 'copy'; } });
+// 작업 공간에 놓으면 그 자리에 '앱 열기' 블록
+const bdiv = $('#blocklyDiv');
+bdiv.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('text/x-adb-pkg')) { e.preventDefault(); bdiv.classList.add('dropping'); } });
+bdiv.addEventListener('dragleave', () => bdiv.classList.remove('dropping'));
+bdiv.addEventListener('drop', e => {
+  bdiv.classList.remove('dropping');
+  const pkg = e.dataTransfer.getData('text/x-adb-pkg');
+  if (!pkg) return;
+  e.preventDefault();
+  const b = addBlock('act_launch', { A0: pkg }, {}, true);
+  const r = bdiv.getBoundingClientRect(), m = workspace.getMetricsManager().getViewMetrics(true), s = workspace.scale;
+  b.moveTo(new Blockly.utils.Coordinate(m.left + (e.clientX - r.left) / s, m.top + (e.clientY - r.top) / s));
+});
+// 지금 화면에 떠 있는 앱
+async function pollForeground() {
+  if (document.body.classList.contains('noDock') || !serial() || document.hidden) return;
+  try {
+    const f = await api('/api/foreground?' + sq());
+    if (f.pkg && f.pkg !== fgPkg) {
+      fgPkg = f.pkg;
+      $('#fgApp').classList.add('on');
+      $('#fgApp').innerHTML = `지금 화면: <b>${esc(appName(fgPkg))}</b><br><code>${esc(fgPkg)}</code><div class="acts"><button data-a="block" title="앱 열기 블록 추가">＋ 열기 블록</button><button data-a="trg" title="이 앱이 실행되면 트리거 추가">⚡ 트리거</button><button data-a="copy" title="패키지 이름 복사">복사</button></div>`;
+      $('#fgApp').querySelectorAll('button').forEach(b => b.onclick = () => appAction(b.dataset.a, fgPkg));
+      renderApps();
+    }
+  } catch (_) {}
+}
+setInterval(pollForeground, 4000);
+function setDock(open) {
+  document.body.classList.toggle('noDock', !open);
+  localStorage.setItem('adbblocks.dock', open ? '1' : '0');
+  setTimeout(() => Blockly.svgResize(workspace), 0);
+  if (open && !apps.length) loadApps();
+}
+$('#btnDock').onclick = () => setDock(document.body.classList.contains('noDock'));
+$('#btnDockClose').onclick = () => setDock(false);
+
+// ---------- 패널 크기 조절 ----------
+function splitter(el, onMove) {
+  el.addEventListener('mousedown', e => {
+    e.preventDefault(); el.classList.add('drag'); document.body.classList.add('resizing');
+    const move = ev => onMove(ev);
+    const up = () => { el.classList.remove('drag'); document.body.classList.remove('resizing'); removeEventListener('mousemove', move); removeEventListener('mouseup', up); Blockly.svgResize(workspace); };
+    addEventListener('mousemove', move); addEventListener('mouseup', up);
+  });
+}
+const root = document.documentElement;
+const savedSize = JSON.parse(localStorage.getItem('adbblocks.sizes') || '{}');
+if (savedSize.side) root.style.setProperty('--sideW', savedSize.side + 'px');
+if (savedSize.log) root.style.setProperty('--logH', savedSize.log + 'px');
+const saveSize = () => localStorage.setItem('adbblocks.sizes', JSON.stringify(savedSize));
+splitter($('#split1'), e => {
+  const dockW = document.body.classList.contains('noDock') ? 0 : $('#appDock').offsetWidth;
+  const w = Math.max(300, Math.min(innerWidth * 0.7, innerWidth - e.clientX - dockW));
+  root.style.setProperty('--sideW', w + 'px'); savedSize.side = Math.round(w); saveSize(); Blockly.svgResize(workspace);
+});
+splitter($('#split2'), e => {
+  const h = Math.max(60, Math.min(innerHeight * 0.6, innerHeight - e.clientY - 34));
+  root.style.setProperty('--logH', h + 'px'); savedSize.log = Math.round(h); saveSize();
+});
 
 // ---------- 크롤러 (휴대폰 크롬) ----------
 let webLast = null; // 마지막 가져오기 결과 { mode, sel, fields, result }
@@ -477,10 +587,35 @@ $('#btnSettings').onclick = async () => {
     try { loadState(await api('/api/examples/' + encodeURIComponent('01_시작하기'))); } catch (_) {}
   }
   connectEvents();
+  setDock(localStorage.getItem('adbblocks.dock') !== '0');
   await refreshDevices();
+  if (serial()) loadApps();
+  showWelcome();
   setInterval(refreshDevices, 15000);
   // 기기가 있으면 실시간 화면을 바로 켬 (지원 안 되면 스크린샷)
   if (serial()) (LiveMirror.supported() ? startLive() : loadShot());
   $('#device').addEventListener('change', () => { if (live.running) startLive(); else loadShot(); setRecUi(); });
 })();
 window.addEventListener('resize', () => Blockly.svgResize(workspace));
+
+// 탭 설명: ✕ 로 접기 (접은 건 기억)
+const hiddenTips = JSON.parse(localStorage.getItem('adbblocks.tips') || '[]');
+document.querySelectorAll('.tabHelp').forEach(p => {
+  const id = p.closest('.tab').id;
+  if (hiddenTips.includes(id)) p.style.display = 'none';
+  const x = document.createElement('button'); x.className = 'tipX'; x.textContent = '✕'; x.title = '이 설명 숨기기 (도움말 → 처음 안내에서 다시 볼 수 있어요)';
+  x.onclick = () => { p.style.display = 'none'; hiddenTips.push(id); localStorage.setItem('adbblocks.tips', JSON.stringify(hiddenTips)); };
+  p.prepend(x);
+});
+window.resetTips = () => { localStorage.removeItem('adbblocks.tips'); document.querySelectorAll('.tabHelp').forEach(p => (p.style.display = '')); };
+
+// 도움말 · 단축키
+$('#btnHelp').onclick = () => showHelp();
+addEventListener('keydown', e => {
+  if (e.key === 'F1') { e.preventDefault(); showHelp(); }
+  if (IS_APP) return; // 데스크톱 앱은 메뉴 단축키가 처리
+  if (e.key === 'F5' && !e.shiftKey) { e.preventDefault(); $('#btnRun').click(); }
+  if (e.key === 'F5' && e.shiftKey) { e.preventDefault(); $('#btnStop').click(); }
+  if (e.ctrlKey && e.key.toLowerCase() === 's') { e.preventDefault(); $('#btnSave').click(); }
+  if (e.ctrlKey && e.key.toLowerCase() === 'o') { e.preventDefault(); $('#btnOpen').click(); }
+});

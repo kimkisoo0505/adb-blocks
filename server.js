@@ -155,6 +155,7 @@ async function handle(req, res) {
       fs.writeFileSync(file, await dev.screenshotPng());
       return send(res, 200, { file });
     }
+    if (p === '/api/foreground') return send(res, 200, await dev.foregroundApp().catch(() => ({})));
     if (p === '/api/ocr') {
       const r = await ocr.recognizePng(await dev.screenshotPng(), q.lang || '');
       return send(res, 200, { w: r.w, h: r.h, lines: r.lines.map(l => ({ text: l.text, box: l.box })) });

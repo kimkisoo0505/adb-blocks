@@ -16,12 +16,12 @@
   <div class="brand">ADB 블록 자동화</div>
   <div class="group">
     <select id="device" title="기기"></select>
-    <button id="btnRefresh" title="기기 새로고침">⟳</button>
-    <button id="btnWireless" title="무선 ADB 연결">📶 무선</button>
+    <button id="btnRefresh" title="연결된 휴대폰 다시 찾기">⟳</button>
+    <button id="btnWireless" title="USB 없이 와이파이로 연결">📶 무선</button>
   </div>
   <div class="group">
-    <button id="btnRun" class="primary">▶ 실행</button>
-    <button id="btnStop" class="danger" disabled>■ 중지</button>
+    <button id="btnRun" class="primary" title="블록 자동화 시작 (F5)">▶ 실행</button>
+    <button id="btnStop" class="danger" disabled title="자동화 멈추기 (Shift+F5)">■ 중지</button>
     <span id="runState" class="pill">대기</span>
   </div>
   <div class="group">
@@ -32,42 +32,47 @@
     <button id="btnNew">🗒 새로</button>
   </div>
   <div class="group right">
-    <button id="btnCode" title="생성된 코드 보기">{ } 코드</button>
-    <button id="btnSettings" title="설정">⚙</button>
+    <button id="btnDock" title="설치된 앱 목록 패널 열기/닫기">📦 앱 목록</button>
+    <button id="btnCode" title="블록이 바뀐 실제 코드 보기 (고급)">{ } 코드</button>
+    <button id="btnSettings" title="설정 (ADB, 다른 PC 접속)">⚙ 설정</button>
+    <button id="btnHelp" title="사용 방법">❓ 도움말</button>
   </div>
 </header>
 
 <main>
   <div id="blocklyDiv"></div>
+  <div id="split1" class="vsplit" title="끌어서 너비 조절"></div>
   <aside id="side">
     <div class="tabs">
       <button data-tab="screen" class="active">화면</button>
       <button data-tab="state">상태</button>
-      <button data-tab="apps">앱 목록</button>
       <button data-tab="web">크롤러</button>
       <button data-tab="shell">셸</button>
     </div>
     <section id="tab-screen" class="tab active">
+      <p class="tabHelp">💡 휴대폰 화면이 실시간으로 보입니다. <b>클릭·끌기</b>로 휴대폰을 조작하고, 메뉴를 <b>좌표·요소 확인</b>으로 바꾸면 누른 곳을 블록으로 만들 수 있어요. <b>🔤 글자 인식</b>은 화면 글자를 찾아 줍니다.</p>
       <div class="row">
         <button id="btnLive" class="primary" title="휴대폰 화면을 실시간 영상으로 봅니다 (지연 약 0.1~0.3초)">▶ 실시간</button>
         <select id="liveQuality" title="화질이 낮을수록 더 빠릅니다">
           <option value="low">빠름(480p)</option><option value="mid" selected>보통(720p)</option><option value="high">선명(1080p)</option>
         </select>
-        <button id="btnShot" title="스크린샷 한 장으로 새로고침">⟳</button>
+        <button id="btnShot" title="실시간 대신 스크린샷 한 장으로 보기">⟳</button>
         <label title="스크린샷 방식으로 계속 새로고침"><input type="checkbox" id="autoShot"> 자동</label>
         <span id="liveInfo" class="hint"></span>
       </div>
       <div class="row">
         <select id="clickMode" title="화면을 클릭했을 때 할 일">
-          <option value="tap">클릭: 휴대폰 조작</option>
-          <option value="inspect">클릭: 좌표·요소 확인 → 블록 만들기</option>
+          <option value="tap">🖐 클릭하면: 휴대폰 조작</option>
+          <option value="inspect">🎯 클릭하면: 좌표·요소 확인 → 블록 만들기</option>
         </select>
-        <button id="btnOcr" title="지금 화면의 글자를 인식(OCR)해서 위치를 보여 줍니다. 눌러서 블록으로 만들 수 있어요">🔤 글자 인식</button>
-        <button id="btnCapture" title="지금 화면을 PNG 로 PC 에 저장">📷 캡처</button>
-        <button id="btnRecord" title="화면 녹화 시작/정지 (mp4 로 PC 에 저장)">⏺ 녹화</button>
+      </div>
+      <div class="row tools">
+        <button id="btnOcr" title="지금 화면의 글자를 인식(OCR)해서 위치를 보여 줍니다. 상자를 누르면 블록으로 만들 수 있어요">🔤 글자 인식</button>
+        <button id="btnCapture" title="지금 화면을 PNG 로 PC 에 저장 (Ctrl+Shift+S)">📷 캡처</button>
+        <button id="btnRecord" title="화면 녹화 시작/정지 — mp4 로 PC 에 저장 (Ctrl+Shift+R)">⏺ 녹화</button>
         <button id="btnMediaFolder" title="캡처·녹화 폴더 열기">📁</button>
       </div>
-      <div id="screenWrap"><img id="screen" alt="▶ 실시간 을 누르거나 ⟳ 로 화면을 불러오세요"><canvas id="live"></canvas><div id="marker"></div></div>
+      <div id="screenWrap"><div id="noDevice" class="empty"></div><img id="screen" alt="▶ 실시간 을 누르거나 ⟳ 로 화면을 불러오세요"><canvas id="live"></canvas><div id="marker"></div></div>
       <div class="row keys">
         <button data-key="BACK">◁</button><button data-key="HOME">○</button><button data-key="APP_SWITCH">▢</button>
         <button data-key="VOLUME_DOWN">🔉</button><button data-key="VOLUME_UP">🔊</button><button data-key="POWER">⏻</button>
@@ -75,15 +80,12 @@
       <div id="inspect" class="inspect">화면을 클릭하면 좌표와 UI 요소 정보가 표시됩니다.</div>
     </section>
     <section id="tab-state" class="tab">
+      <p class="tabHelp">💡 지금 휴대폰 상태입니다. 트리거(예: 밝기·배터리) 기준값을 정할 때 참고하세요.</p>
       <div class="row"><button id="btnState">새로고침</button><label><input type="checkbox" id="withLight"> 조도센서 포함</label></div>
       <table id="stateTable"></table>
     </section>
-    <section id="tab-apps" class="tab">
-      <div class="row"><input id="appFilter" placeholder="검색"><label><input type="checkbox" id="appAll"> 시스템 앱</label><button id="btnApps">불러오기</button></div>
-      <ul id="appList"></ul>
-      <p class="hint">클릭하면 패키지 이름이 복사됩니다. 블록의 앱 칸에 붙여넣으세요.</p>
-    </section>
     <section id="tab-web" class="tab">
+      <p class="tabHelp">💡 휴대폰 <b>크롬</b>으로 웹 페이지를 열고 글자·링크·표를 가져옵니다. ① 주소 열기 → ② <b>🔎 페이지 분석</b> → ③ 추천 목록 클릭 → ④ <b>블록으로 추가</b> 또는 <b>저장</b>. 선택자 끝에 <code>@href</code> 를 붙이면 링크 주소를 가져와요.</p>
       <div class="row"><input id="webUrl" placeholder="주소 (예: news.ycombinator.com)" value="https://news.ycombinator.com"><button id="btnWebOpen">열기</button><button id="btnWebBack" title="뒤로">◁</button></div>
       <div class="row"><button id="btnWebAnalyze">🔎 페이지 분석</button><button id="btnWebInfo">현재 페이지</button><button id="btnWebFiles">📁 결과 파일</button></div>
       <div id="webInfo" class="hint"></div>
@@ -94,18 +96,30 @@
       <div class="row"><button id="btnWebBlock">＋ 블록으로 추가</button><button id="btnWebCsv">💾 CSV 저장</button><button id="btnWebJson">💾 JSON 저장</button></div>
       <div id="webResult" class="webResult"></div>
     </section>    <section id="tab-shell" class="tab">
+      <p class="tabHelp">💡 고급: 휴대폰에서 <code>adb shell</code> 명령을 직접 실행합니다. 예) <code>getprop ro.product.model</code>, <code>dumpsys battery</code></p>
       <div class="row"><input id="shellCmd" placeholder="예: getprop ro.product.model"><button id="btnShell">실행</button></div>
       <pre id="shellOut"></pre>
     </section>
-    <div class="logHead"><b>실행 로그</b><button id="btnClearLog">지우기</button></div>
+    <div id="split2" class="hsplit" title="끌어서 높이 조절"></div>
+    <div class="logHead"><b>실행 로그</b> <span class="hint">자동화가 하는 일과 오류가 여기에 나옵니다</span><button id="btnClearLog">지우기</button></div>
     <div id="log"></div>
   </aside>
-</main>
+  <aside id="appDock">
+    <div class="dockHead"><b>📦 설치된 앱</b><button id="btnApps" title="새로고침">⟳</button><button id="btnDockClose" title="닫기">✕</button></div>
+    <div id="fgApp" class="fgApp"></div>
+    <div class="dockTools">
+      <input id="appFilter" placeholder="🔍 앱 이름·패키지 검색">
+      <label title="기본 앱(설정, 전화 등)도 보기"><input type="checkbox" id="appAll"> 시스템 앱 포함</label>
+    </div>
+    <ul id="appList"></ul>
+    <p class="hint dockHint">💡 앱을 <b>블록 작업 공간으로 끌어다 놓으면</b> "앱 열기" 블록이 생겨요. 더블클릭해도 됩니다.</p>
+  </aside></main>
 
 <div id="modal" class="modal hidden"><div class="box"><h3 id="modalTitle"></h3><div id="modalBody"></div><div class="actions" id="modalActions"></div></div></div>
 <div id="toast"></div>
 
 <script src="mirror.js"></script>
+<script src="help.js"></script>
 <script src="blocks.js"></script>
 <script src="app.js"></script>
 </body>

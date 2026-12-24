@@ -35,6 +35,7 @@
     <button id="btnStop" class="danger" disabled title="자동화 모두 멈추기 (Shift+F5)">■ 중지</button>
     <span id="runState" class="pill click" title="실행 중인 목록 보기">대기</span>
     <button id="btnSchedule" title="정해진 시각·주기·프로그램 시작 때 자동 실행">⏰ 예약</button>
+    <button id="btnMulti" title="연결된 휴대폰 여러 대를 한 화면에서 보고, 동시에 조작">📱 여러 기기</button>
   </div>
   <div class="group">
     <input id="projName" placeholder="프로젝트 이름" value="내 자동화">
@@ -60,6 +61,7 @@
       <button data-tab="screen" class="active">화면</button>
       <button data-tab="state">상태</button>
       <button data-tab="web">크롤러</button>
+      <button data-tab="tasks">작업</button>
       <button data-tab="files">파일</button>
       <button data-tab="shell">셸</button>
     </div>
@@ -92,6 +94,7 @@
         <button id="btnImages" title="저장한 이미지 목록">이미지 목록</button>
         <button id="btnClip" title="휴대폰 클립보드 보기·보내기">📋 클립보드</button>
       </div>
+      <div id="coordHint" class="coordHint hidden"></div>
       <div id="screenWrap" tabindex="0" title="화면을 클릭한 뒤 PC 키보드로 글자를 치면 휴대폰에 입력됩니다 (한글 가능, Esc=뒤로)"><div id="noDevice" class="empty"></div><img id="screen" alt="▶ 실시간 을 누르거나 ⟳ 로 화면을 불러오세요"><canvas id="live"></canvas><div id="marker"></div></div>
       <div class="row keys">
         <button data-key="BACK">◁</button><button data-key="HOME">○</button><button data-key="APP_SWITCH">▢</button>
@@ -116,6 +119,16 @@
       <div class="row"><button id="btnWebBlock">＋ 블록으로 추가</button><button id="btnWebCsv">💾 CSV 저장</button><button id="btnWebJson">💾 JSON 저장</button></div>
       <div id="webResult" class="webResult"></div>
     </section>
+    <section id="tab-tasks" class="tab">
+      <p class="tabHelp">💡 휴대폰 작업 관리자입니다. CPU·메모리 사용량과 많이 쓰는 프로세스를 3초마다 보여 줍니다 (이 탭을 볼 때만 확인해서 부담이 거의 없어요). <b>■</b> 로 앱을 강제 종료합니다.</p>
+      <div class="tmCards">
+        <div class="tmCard"><div class="k">CPU</div><div class="v" id="tmCpu">-</div><canvas id="tmCpuG" width="160" height="34"></canvas></div>
+        <div class="tmCard"><div class="k">메모리</div><div class="v" id="tmMem">-</div><canvas id="tmMemG" width="160" height="34"></canvas></div>
+        <div class="tmCard"><div class="k">배터리</div><div class="v" id="tmBat">-</div><div class="s" id="tmBat2"></div></div>
+      </div>
+      <div class="row"><label><input type="checkbox" id="tmApps" checked> 앱만 보기</label><select id="tmSort"><option value="cpu">CPU 순</option><option value="res">메모리 순</option></select><button id="tmTrim" title="모든 앱의 캐시를 비워 저장 공간 확보">🧹 모든 앱 캐시 정리</button><span id="tmInfo" class="hint"></span></div>
+      <div class="tmList"><table class="grid tmTable" id="tmTable"></table></div>
+    </section>
     <section id="tab-files" class="tab">
       <p class="tabHelp">💡 휴대폰 저장소의 파일을 봅니다. 폴더는 더블클릭으로 열고, <b>PC 파일을 이 목록에 끌어다 놓으면</b> 휴대폰으로 보내집니다. 사진은 <code>DCIM/Camera</code>, 다운로드는 <code>Download</code> 에 있어요.</p>
       <div class="row"><button id="fsUp" title="위 폴더">⬆</button><input id="fsPath" value="/sdcard"><button id="fsGo">열기</button><button id="fsRefresh" title="새로고침">⟳</button></div>
@@ -132,7 +145,7 @@
     <div id="log"></div>
   </aside>
   <aside id="appDock">
-    <div class="dockHead"><b>📦 설치된 앱</b><button id="btnApps" title="새로고침">⟳</button><button id="btnDockClose" title="닫기">✕</button></div>
+    <div class="dockHead"><b>📦 설치된 앱</b><button id="btnApk" title="PC 의 APK 파일을 휴대폰에 설치 (목록에 끌어다 놓아도 됨)">⬆ 설치</button><input type="file" id="apkFile" accept=".apk" multiple hidden><button id="btnApps" title="새로고침">⟳</button><button id="btnDockClose" title="닫기">✕</button></div>
     <div id="fgApp" class="fgApp"></div>
     <div class="dockTools">
       <input id="appFilter" placeholder="🔍 앱 이름·패키지 검색">
@@ -142,6 +155,14 @@
     <p class="hint dockHint">💡 앱을 <b>블록 작업 공간으로 끌어다 놓으면</b> "앱 열기" 블록이 생겨요. 더블클릭해도 됩니다.</p>
   </aside></main>
 
+<div id="multiView" class="multiView hidden">
+  <div class="mvHead"><b>📱 여러 기기</b>
+    <label title="한 기기에서 누르면 다른 기기들도 같은 위치(비율)를 누릅니다"><input type="checkbox" id="mvSync"> 모든 기기 동시 조작</label>
+    <select id="mvQuality"><option value="low" selected>빠름(480p)</option><option value="mid">보통(720p)</option></select>
+    <span class="hint">화면을 클릭하면 그 기기를 누릅니다. "이 기기로" 를 누르면 메인 기기로 바뀝니다.</span>
+    <button id="mvClose">✕ 닫기</button></div>
+  <div id="mvGrid" class="mvGrid"></div>
+</div>
 <div id="modal" class="modal hidden"><div class="box"><h3 id="modalTitle"></h3><div id="modalBody"></div><div class="actions" id="modalActions"></div></div></div>
 <div id="toast"></div>
 

@@ -293,10 +293,13 @@ async function onScreenUp(e) {
   setTimeout(() => { m.style.display = 'none'; }, live.running ? 400 : 60000);
   const isSwipe = Math.hypot(end.x - start.x, end.y - start.y) > 30;
   const held = Date.now() - start.t;
+  // 좌표 블록이 선택되어 있으면 휴대폰을 누르지 않고 그 블록에 좌표를 넣음
+  if (fillCoords(start, end, held, isSwipe)) return;
   if ($('#clickMode').value === 'tap') {
     const body = isSwipe ? { type: 'swipe', x1: start.x, y1: start.y, x2: end.x, y2: end.y, ms: Math.min(1500, Math.max(120, held)) }
       : { type: 'tap', x: end.x, y: end.y, hold: held > 500 ? Math.min(3000, held) : 40 }; // 오래 누르면 길게 누르기
     macroRecord(body);
+    syncInput(body, serial());
     await api('/api/fast-input?' + sq(), { method: 'POST', body });
     refreshScreen(700);
     return;
@@ -338,6 +341,7 @@ function addBlock(type, values = {}, fields = {}, quiet) {
 }
 document.querySelectorAll('.keys button').forEach(b => b.onclick = async () => {
   macroRecord({ type: 'key', key: b.dataset.key });
+  syncInput({ type: 'key', key: b.dataset.key }, serial());
   await api('/api/fast-input?' + sq(), { method: 'POST', body: { type: 'key', key: b.dataset.key } });
   refreshScreen(600);
 });
@@ -368,7 +372,7 @@ function renderApps() {
     .sort((a, b) => (a.p === fgPkg ? -1 : b.p === fgPkg ? 1 : a.n.localeCompare(b.n, 'ko')));
   $('#appList').innerHTML = list.length ? list.map(a => `<li draggable="true" data-pkg="${esc(a.p)}" class="${a.p === fgPkg ? 'fg' : ''}" title="끌어서 작업 공간에 놓으면 '앱 열기' 블록">
       <span class="nm">${esc(a.n)}</span><span class="pk">${esc(a.p)}</span>
-      <span class="acts"><button data-a="open" title="휴대폰에서 열기">▶</button><button data-a="stop" title="강제 종료">■</button><button data-a="block" title="'앱 열기' 블록 추가">＋</button><button data-a="trg" title="'앱이 실행되었을 때' 트리거 추가">⚡</button><button data-a="copy" title="패키지 이름 복사">복사</button></span></li>`).join('')
+      <span class="acts"><button data-a="open" title="휴대폰에서 열기">▶</button><button data-a="stop" title="강제 종료">■</button><button data-a="block" title="'앱 열기' 블록 추가">＋</button><button data-a="trg" title="'앱이 실행되었을 때' 트리거 추가">⚡</button><button data-a="copy" title="패키지 이름 복사">복사</button><button data-a="more" title="앱 관리: 삭제·데이터·캐시">⋯</button></span></li>`).join('')
     : `<li class="hint">${apps.length ? '검색 결과가 없습니다' : serial() ? '⟳ 를 눌러 앱 목록을 불러오세요' : '휴대폰을 연결하면 앱 목록이 보여요'}</li>`;
 }
 async function loadApps() {
@@ -386,6 +390,7 @@ async function appAction(a, pkg) {
   if (a === 'block') addBlock('act_launch', { A0: pkg });
   if (a === 'trg') addBlock('trg_app_open', {}, { PKG: pkg });
   if (a === 'copy') { navigator.clipboard.writeText(pkg); toast('복사됨: ' + pkg); }
+  if (a === 'more') appManage(pkg);
 }
 $('#appList').onclick = e => {
   const b = e.target.closest('button'), li = e.target.closest('li[data-pkg]');
@@ -414,7 +419,7 @@ async function pollForeground() {
     if (f.pkg && f.pkg !== fgPkg) {
       fgPkg = f.pkg;
       $('#fgApp').classList.add('on');
-      $('#fgApp').innerHTML = `지금 화면: <b>${esc(appName(fgPkg))}</b><br><code>${esc(fgPkg)}</code><div class="acts"><button data-a="block" title="앱 열기 블록 추가">＋ 열기 블록</button><button data-a="trg" title="이 앱이 실행되면 트리거 추가">⚡ 트리거</button><button data-a="copy" title="패키지 이름 복사">복사</button></div>`;
+      $('#fgApp').innerHTML = `지금 화면: <b>${esc(appName(fgPkg))}</b><br><code>${esc(fgPkg)}</code><div class="acts"><button data-a="block" title="앱 열기 블록 추가">＋ 열기 블록</button><button data-a="trg" title="이 앱이 실행되면 트리거 추가">⚡ 트리거</button><button data-a="copy" title="패키지 이름 복사">복사</button><button data-a="more" title="앱 관리">⋯ 관리</button></div>`;
       $('#fgApp').querySelectorAll('button').forEach(b => b.onclick = () => appAction(b.dataset.a, fgPkg));
       renderApps();
     }
@@ -537,9 +542,10 @@ $('#btnSave').onclick = async () => {
 async function pickList(title, url, loadUrl, deletable) {
   const list = await api(url);
   if (!list.length) return modal(title, '<p>항목이 없습니다.</p>');
-  const promise = modal(title, `<ul>${list.map(n => `<li data-n="${esc(n)}"><span>${esc(n)}</span>${deletable ? '<button data-del="1">삭제</button>' : ''}</li>`).join('')}</ul>`);
+  const promise = modal(title, `<ul>${list.map(n => `<li data-n="${esc(n)}"><span>${esc(n)}</span>${deletable ? '<button data-imp="1" title="이 프로젝트의 블록을 지금 작업 공간에 추가">블록 가져오기</button><button data-del="1">삭제</button>' : ''}</li>`).join('')}</ul>`);
   $('#modalBody').querySelectorAll('li').forEach(li => li.onclick = async e => {
     const n = li.dataset.n;
+    if (e.target.dataset.imp) { e.stopPropagation(); $('#modal').classList.add('hidden'); return importBlocks(n); }
     if (e.target.dataset.del) { e.stopPropagation(); if (confirm(n + ' 을(를) 삭제할까요?')) { await api(url + '/' + encodeURIComponent(n), { method: 'DELETE' }); li.remove(); } return; }
     loadState(await api(loadUrl + encodeURIComponent(n)));
     $('#projName').value = n;

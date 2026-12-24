@@ -64,6 +64,42 @@ function parseLs(out) {
   }
   return items.sort((a, b) => (b.dir || !!b.link) - (a.dir || !!a.link) || a.name.localeCompare(b.name));
 }
+// 'top -b -n 1' 결과 해석 (toybox: 머리줄 이름으로 칸을 찾음)
+function parseTop(out) {
+  const lines = String(out).split('\n');
+  const r = { cpu: null, mem: null, swap: null, procs: [] };
+  const num = (s, re) => { const m = re.exec(s); return m ? Number(m[1]) : null; };
+  const kb = v => { if (!v) return 0; const m = /^([\d.]+)([KMGT]?)/i.exec(v); if (!m) return 0; return Number(m[1]) * ({ '': 1, K: 1, M: 1024, G: 1048576, T: 1073741824 }[m[2].toUpperCase()]); };
+  let hi = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (/^\s*Mem:/.test(l)) r.mem = { total: kb((/([\d.]+[KMG]?)k? total/i.exec(l) || [])[1]), used: kb((/([\d.]+[KMG]?)k? used/i.exec(l) || [])[1]) };
+    else if (/^\s*Swap:/.test(l)) r.swap = { total: kb((/([\d.]+[KMG]?)k? total/i.exec(l) || [])[1]), used: kb((/([\d.]+[KMG]?)k? used/i.exec(l) || [])[1]), cached: kb((/([\d.]+[KMG]?)k? cached/i.exec(l) || [])[1]) };
+    else if (/%cpu/.test(l)) { const all = num(l, /(\d+)%cpu/), idle = num(l, /(\d+)%idle/); if (all) r.cpu = { cores: Math.round(all / 100), usage: Math.round(100 * (all - idle) / all) }; }
+    else if (/\bPID\b/.test(l)) { hi = i; break; }
+  }
+  if (hi < 0) return r;
+  const head = lines[hi].replace(/S\[%CPU\]/, 'S %CPU').replace(/[\[\]]/g, '').trim().split(/\s+/);
+  const ix = n => head.findIndex(h => n.includes(h));
+  const iPid = ix(['PID']), iCpu = ix(['%CPU', 'CPU%']), iMem = ix(['%MEM']), iRes = ix(['RES', 'RSS']), iUser = ix(['USER', 'UID']), iName = ix(['ARGS', 'NAME', 'CMD', 'COMMAND', 'Name']);
+  for (const l of lines.slice(hi + 1)) {
+    const c = l.trim().split(/\s+/);
+    if (c.length < head.length - 1 || !/^\d+$/.test(c[iPid])) continue;
+    const name = iName >= 0 ? c.slice(iName).join(' ') : '';
+    if (/^top( |$)/.test(name)) continue;
+    r.procs.push({ pid: +c[iPid], user: c[iUser] || '', cpu: parseFloat(c[iCpu]) || 0, mem: parseFloat(c[iMem]) || 0, res: kb(c[iRes]), name });
+  }
+  return r;
+}
+// 앱 하나의 캐시 지우기: Android 14+ 는 pm clear --cache-only, 그 전은 외부 저장소 캐시 폴더만
+async function clearCache(dev, pkg) {
+  const o = (await dev.shell(`pm clear --cache-only ${pkg}`, { ignoreError: true, withErr: true })).trim();
+  if (/Success/.test(o)) return '캐시를 지웠습니다';
+  const ext = `/sdcard/Android/data/${pkg}/cache`;
+  const before = parseInt(await dev.shell(`du -sk ${ext} 2>/dev/null`, { ignoreError: true })) || 0;
+  await dev.shell(`rm -rf ${ext}/* 2>/dev/null; run-as ${pkg} sh -c 'rm -rf cache/* code_cache/*' 2>/dev/null`, { ignoreError: true });
+  return `외부 저장소 캐시 ${before >= 1024 ? (before / 1024).toFixed(1) + ' MB' : before + ' KB'} 를 지웠습니다. (이 버전은 앱 내부 캐시를 따로 지울 수 없어요 — '모든 앱 캐시 정리'를 쓰거나 Android 14 이상)`;
+}
 // GitHub 최신 버전 확인 (6시간 캐시)
 let updCache = null;
 async function checkUpdate(force) {
@@ -178,6 +214,11 @@ async function handle(req, res) {
       const b = await readBody(req);
       const n = v => Math.round(Number(v) || 0);
       if (b.type === 'tap' || b.type === 'swipe') return send(res, 200, { ok: true, via: await mirror.fastTouch(q.serial || b.serial || '', b) });
+      // PC 키보드의 편집 키(지우기·엔터·방향키)는 ADBKeyBoard 로 빠르게
+      if (b.type === 'key' && b.kbd) {
+        const code = engine.KEYCODES[b.key] !== undefined ? engine.KEYCODES[b.key] : n(b.key);
+        if ([66, 67, 61, 112, 19, 20, 21, 22, 122, 123, 92, 93].includes(code) && await helper.fastKey(q.serial || '', code)) return send(res, 200, { ok: true, via: 'adbkeyboard' });
+      }
       const cmd = b.type === 'key' ? `input keyevent ${engine.KEYCODES[b.key] !== undefined ? engine.KEYCODES[b.key] : n(b.key)}`
         : b.type === 'text' && /^[\x20-\x7e]*$/.test(String(b.text)) ? `input text ${adb.shq(String(b.text).replace(/ /g, '%s'))}`
         : null;
@@ -213,6 +254,56 @@ async function handle(req, res) {
       return send(res, 200, { sdk: Number(sdk) || 0, release, model });
     }
 
+    if (p === '/api/pixel') return send(res, 200, { color: await dev.pixel(Math.round(+q.x || 0), Math.round(+q.y || 0)) });
+
+    // ---------- 작업 관리자 (top 한 번으로 CPU·메모리·프로세스) ----------
+    if (p === '/api/top') {
+      const [out, bat] = await Promise.all([dev.shell('top -b -n 1', { ignoreError: true, timeout: 15000 }), dev.battery().catch(() => null)]);
+      return send(res, 200, { ...parseTop(out), battery: bat });
+    }
+
+    // ---------- 앱 관리 (다른 PC 에서도 가능) ----------
+    if (p === '/api/apps/info') {
+      const pkg = String(q.pkg || '').replace(/[^\w.]/g, '');
+      const [dump, pid, path1] = await Promise.all([
+        dev.shell(`dumpsys package ${pkg} | grep -E "versionName|versionCode|firstInstallTime|lastUpdateTime|targetSdk|enabled=" | head -8`, { ignoreError: true }),
+        dev.shell(`pidof ${pkg}`, { ignoreError: true }), dev.shell(`pm path ${pkg}`, { ignoreError: true })]);
+      const g = re => (re.exec(dump) || [])[1] || '';
+      return send(res, 200, { pkg, version: g(/versionName=(\S+)/), code: g(/versionCode=(\d+)/), target: g(/targetSdk=(\d+)/), installed: g(/firstInstallTime=([\d\- :]+)/).trim(), updated: g(/lastUpdateTime=([\d\- :]+)/).trim(), running: !!pid.trim(), system: /^package:\/system\//m.test(path1), exists: /^package:/m.test(path1) });
+    }
+    if (p === '/api/apps/action') {
+      const b = await readBody(req), pkg = String(b.pkg || '').replace(/[^\w.]/g, '');
+      if (!pkg) return send(res, 400, { error: '패키지 이름이 없습니다' });
+      let out = '';
+      switch (b.action) {
+        case 'open': out = await dev.shell(`monkey -p ${pkg} -c android.intent.category.LAUNCHER 1`, { ignoreError: true, withErr: true }); if (/No activities/.test(out)) return send(res, 400, { error: '열 수 있는 화면이 없는 앱입니다' }); out = '열었습니다'; break;
+        case 'stop': await dev.shell(`am force-stop ${pkg}`, { ignoreError: true }); out = '강제 종료했습니다'; break;
+        case 'clear': out = (await dev.shell(`pm clear ${pkg}`, { ignoreError: true, withErr: true })).trim(); out = /Success/.test(out) ? '데이터를 모두 지웠습니다' : '실패: ' + out; break;
+        case 'cache': out = await clearCache(dev, pkg); break;
+        case 'uninstall': {
+          let o = String(await dev.adb(['uninstall', pkg], { ignoreError: true, timeout: 60000 })).trim();
+          // 시스템 앱은 지울 수 없어 이 사용자에서만 제거
+          if (!/Success/.test(o)) o = (await dev.shell(`pm uninstall -k --user 0 ${pkg}`, { ignoreError: true, withErr: true })).trim() + ' (이 사용자에서 제거)';
+          out = /Success/.test(o) ? '삭제했습니다' + (o.includes('사용자') ? ' (시스템 앱 → 이 사용자에서만 제거)' : '') : '실패: ' + o; break;
+        }
+        case 'settings': await dev.shell(`am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:${pkg}`, { ignoreError: true }); out = '휴대폰에서 앱 정보 화면을 열었습니다'; break;
+        default: return send(res, 400, { error: '알 수 없는 동작' });
+      }
+      return send(res, 200, { ok: !/^실패/.test(out), out });
+    }
+    if (p === '/api/apps/install') {
+      const name = path.basename(String(q.name || 'app.apk'));
+      if (!/\.apk$/i.test(name)) return send(res, 400, { error: 'APK 파일만 설치할 수 있습니다' });
+      const tmp = path.join(require('os').tmpdir(), 'adbblocks_' + Date.now() + '.apk');
+      await readRawTo(req, tmp);
+      try {
+        const out = String(await dev.adb(['install', '-r', '-d', tmp], { ignoreError: true, withErr: true, timeout: 600000 })).trim();
+        const ok = /Success/.test(out);
+        return send(res, ok ? 200 : 400, ok ? { ok, out: '설치했습니다' } : { error: '설치 실패: ' + out.split('\n').pop() });
+      } finally { fs.rmSync(tmp, { force: true }); }
+    }
+    if (p === '/api/apps/trim') { await dev.shell('pm trim-caches 999G', { ignoreError: true, timeout: 60000 }); return send(res, 200, { ok: true, out: '모든 앱의 캐시를 정리했습니다' }); }
+
     // ---------- 이미지 찾기 ----------
     if (p === '/api/images') return send(res, 200, { dir: IMG.DIR, list: IMG.list() });
     if (p === '/api/images/crop') {
@@ -241,6 +332,7 @@ async function handle(req, res) {
     }
     if (p === '/api/type') {
       const b = await readBody(req), t = String(b.text || '');
+      if (await helper.fastType(q.serial || '', t)) return send(res, 200, { ok: true, via: 'adbkeyboard' });
       if (/^[\x20-\x7e]*$/.test(t)) mirror.fastInput(q.serial || '', `input text ${adb.shq(t.replace(/ /g, '%s'))}`);
       else await helper.typeUnicode(q.serial || '', t);
       return send(res, 200, { ok: true });

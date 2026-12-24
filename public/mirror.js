@@ -3,7 +3,8 @@
 window.LiveMirror = class LiveMirror {
   constructor(canvas, { onInfo, onStop } = {}) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    // desynchronized: 화면 합성을 기다리지 않고 바로 그림 (지연 감소)
+    this.ctx = canvas.getContext('2d', { desynchronized: true, alpha: false });
     this.onInfo = onInfo || (() => {});
     this.onStop = onStop || (() => {});
     this.running = false;
@@ -39,7 +40,7 @@ window.LiveMirror = class LiveMirror {
             const sc = buf[2] === 1 ? 3 : 4;
             this.nal(buf.subarray(sc));
             buf = new Uint8Array(0);
-          }, 8);
+          }, 3);
         }
       }
     } catch (e) {

@@ -195,3 +195,33 @@ label.day { display: inline-flex; align-items: center; margin-right: 6px; }
 .nowrap button { padding: 2px 6px; }
 .compat td:nth-child(2) { white-space: nowrap; }
 .modal label.chk { display: flex; gap: 8px; align-items: center; justify-content: flex-start; text-align: left; margin: 6px 0; } .modal label.chk input { width: auto; flex: none; margin: 0; }
+
+.coordHint { background: #fff3cd; color: #664d03; border: 1px solid #ffda6a; border-radius: 6px; padding: 5px 8px; margin: 4px 0; font-size: 12px; }
+.coordHint.hidden { display: none; }
+
+/* ---- v1.4: 작업 관리자 · 앱 관리 · 여러 기기 ---- */
+.tmCards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0; }
+.tmCard { border: 1px solid #8884; border-radius: 8px; padding: 6px 8px; }
+.tmCard .k { font-size: 11px; opacity: .7; }
+.tmCard .v { font-size: 20px; font-weight: bold; }
+.tmCard .s { font-size: 11px; opacity: .8; }
+.tmCard canvas { width: 100%; height: 34px; display: block; }
+#tab-tasks.active { display: flex; flex-direction: column; }
+.tmList { flex: 1; overflow: auto; min-height: 120px; }
+.tmTable { width: 100%; font-size: 12px; }
+.tmTable td small { opacity: .6; }
+.tmTable td.r { text-align: right; white-space: nowrap; }
+.tmTable button { padding: 0 6px; }
+.amBtns button { flex: 1; }
+#appDock.dropping { outline: 2px dashed #1f6feb; outline-offset: -4px; }
+.multiView { position: fixed; inset: 0; z-index: 900; background: #15171c; color: #ddd; display: flex; flex-direction: column; }
+.multiView.hidden { display: none; }
+.mvHead { display: flex; gap: 12px; align-items: center; padding: 8px 14px; background: #1e1f24; border-bottom: 1px solid #333; flex-wrap: wrap; }
+.mvHead #mvClose { margin-left: auto; }
+.mvGrid { flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; padding: 12px; align-content: start; }
+.mvCard { background: #222; border: 2px solid #333; border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 5px; }
+.mvCard.main { border-color: #1f6feb; }
+.mvCard canvas { width: 100%; background: #000; border-radius: 6px; cursor: pointer; aspect-ratio: 9 / 18.5; object-fit: contain; }
+.mvTop { font-size: 12px; } .mvTop small { opacity: .6; } .mvFps { float: right; opacity: .7; }
+.mvBtns { display: flex; gap: 4px; } .mvBtns button { flex: 1; padding: 2px; }
+.note.hidden, .note:empty { display: none; }

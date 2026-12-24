@@ -110,6 +110,8 @@
   block('app', 'act_install', 'APK 설치 (PC 파일 경로) %1', [['T', 'C:\\app.apk']], 'stmt', b => stmt(`await A.installApk(${V(b, 'A0')});`));
   block('app', 'act_uninstall', '앱 삭제 %1', [['T', 'com.example.app']], 'stmt', b => stmt(`await A.uninstall(${V(b, 'A0')});`));
   block('app', 'act_clear', '앱 데이터 초기화 %1', [['T', 'com.example.app']], 'stmt', b => stmt(`await A.clearData(${V(b, 'A0')});`));
+  block('app', 'act_clear_cache', '앱 캐시 삭제 %1', [['T', 'com.android.chrome']], 'stmt', b => stmt(`await A.clearCache(${V(b, 'A0')});`), '앱의 캐시만 지웁니다 (로그인·설정은 그대로). Android 14 미만은 외부 저장소 캐시만');
+  block('app', 'act_trim_caches', '모든 앱 캐시 정리', [], 'stmt', b => stmt('await A.trimCaches();'), '휴대폰의 모든 앱 캐시를 비워 저장 공간을 확보합니다');
   block('app', 'act_enable', '앱 %1 %2', [['T', 'com.example.app'], ['d', 'ON', [['사용', 'true'], ['사용 중지', 'false']]]], 'stmt', b => stmt(`await A.enableApp(${V(b, 'A0')}, ${F(b, 'ON')});`));
   block('app', 'act_grant', '앱 %1 권한 %2 %3', [['T', 'com.example.app'], ['T', 'android.permission.CAMERA'], ['d', 'ON', [['허용', 'true'], ['거부', 'false']]]], 'stmt', b => stmt(`await A.grant(${V(b, 'A0')}, ${V(b, 'A1')}, ${F(b, 'ON')});`));
   block('app', 'val_app_installed', '앱 %1 이(가) 설치되어 있는가?', [['T', 'com.android.chrome']], 'bool', b => val(`(await A.appInstalled(${V(b, 'A0')}))`));

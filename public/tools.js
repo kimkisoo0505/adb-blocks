@@ -143,7 +143,7 @@ function sendText(t) {
   flushT = setTimeout(() => {
     const out = pending; pending = '';
     typeQueue = typeQueue.then(() => api('/api/type?' + sq(), { method: 'POST', body: { text: out } })).catch(e => toast('입력 실패: ' + e.message)).then(() => refreshScreen(500));
-  }, 120);
+  }, 30);
 }
 function sendKey(key) {
   macroRecord({ type: 'key', key });
@@ -151,7 +151,7 @@ function sendKey(key) {
   clearTimeout(flushT);
   const out = pending; pending = '';
   typeQueue = typeQueue.then(() => out && api('/api/type?' + sq(), { method: 'POST', body: { text: out } }))
-    .then(() => api('/api/fast-input?' + sq(), { method: 'POST', body: { type: 'key', key: KEYCODE[key] !== undefined ? KEYCODE[key] : key } })).catch(() => {}).then(() => refreshScreen(400));
+    .then(() => api('/api/fast-input?' + sq(), { method: 'POST', body: { type: 'key', kbd: true, key: KEYCODE[key] !== undefined ? KEYCODE[key] : key } })).catch(() => {}).then(() => refreshScreen(400));
 }
 let composing = false;
 sink.addEventListener('compositionstart', () => { composing = true; });
@@ -441,3 +441,304 @@ async function checkUpdate(force) {
     $('#updX').onclick = () => { localStorage.setItem('adbblocks.updSkip', u.latest); bar.classList.add('hidden'); };
   } catch (e) { if (force) toast(e.message); }
 }
+
+// ---------- 🎯 선택한 블록에 좌표 자동 입력 ----------
+// 탭·스와이프 같은 블록을 선택한 채로 화면을 클릭(끌기)하면 그 블록의 좌표 칸이 채워짐
+const COORD_BLOCKS = {
+  act_tap: { pt: ['A0', 'A1'], name: '탭' }, act_dtap: { pt: ['A0', 'A1'], name: '두 번 탭' },
+  act_longpress: { pt: ['A0', 'A1'], hold: 'A2', name: '길게 누르기' },
+  act_swipe: { sw: ['A0', 'A1', 'A2', 'A3'], ms: 'A4', name: '스와이프' },
+  val_pixel: { pt: ['A0', 'A1'], name: '좌표의 색' },
+  ocr_read: { rect: ['A0', 'A1', 'A2', 'A3'], name: '영역 글자 읽기' },
+  trg_pixel: { ptF: ['X', 'Y'], color: 'COLOR', name: '좌표 색 트리거' },
+};
+// Blockly 13 은 작업 공간 밖(휴대폰 화면)을 누르면 선택이 풀리므로, 마지막으로 누르거나 끈 좌표 블록을 따로 기억
+let coordSel = null;
+function coordBlock() { return coordSel && !coordSel.disposed && coordSel.workspace === workspace ? coordSel : null; }
+function setCoordSel(b) {
+  const nb = b && COORD_BLOCKS[b.type] && !b.isInFlyout ? b : null;
+  if (nb === coordSel) return;
+  if (coordSel && !coordSel.disposed) try { coordSel.setHighlighted(false); } catch (_) {}
+  coordSel = nb;
+  if (coordSel) try { coordSel.setHighlighted(true); } catch (_) {}
+  updateCoordHint();
+}
+function setNum(b, input, v) {
+  const t = b.getInputTargetBlock(input);
+  if (t && t.type === 'math_number') { t.setFieldValue(Math.round(v), 'NUM'); return true; }
+  return false;
+}
+function fillCoords(start, end, held, isSwipe) {
+  if (macro || cropMode) return false;
+  const b = coordBlock();
+  if (!b) return false;
+  const c = COORD_BLOCKS[b.type];
+  let msg = '';
+  Blockly.Events.setGroup(true);
+  try {
+    if (c.pt) { setNum(b, c.pt[0], end.x); setNum(b, c.pt[1], end.y); msg = `x ${end.x}, y ${end.y}`; if (c.hold && held > 500) { setNum(b, c.hold, Math.min(5000, held)); msg += `, ${held}ms`; } }
+    if (c.sw) {
+      if (!isSwipe) { toast('스와이프 블록은 화면을 끌어서 시작점→끝점을 정하세요'); return true; }
+      [start.x, start.y, end.x, end.y].forEach((v, i) => setNum(b, c.sw[i], v));
+      setNum(b, c.ms, Math.min(1500, Math.max(120, held)));
+      msg = `(${start.x}, ${start.y}) → (${end.x}, ${end.y})`;
+    }
+    if (c.rect) {
+      const x = Math.min(start.x, end.x), y = Math.min(start.y, end.y), w = Math.abs(end.x - start.x), h = Math.abs(end.y - start.y);
+      [x, y, isSwipe ? w : 0, isSwipe ? h : 0].forEach((v, i) => setNum(b, c.rect[i], v));
+      msg = isSwipe ? `영역 ${x},${y} ${w}×${h}` : '끌어서 영역을 정할 수 있어요';
+    }
+    if (c.ptF) {
+      b.setFieldValue(end.x, c.ptF[0]); b.setFieldValue(end.y, c.ptF[1]); msg = `x ${end.x}, y ${end.y}`;
+      api(`/api/pixel?${sq()}&x=${end.x}&y=${end.y}`).then(r => { b.setFieldValue(r.color, c.color); toast(`색 ${r.color} 도 넣었습니다`); }).catch(() => {});
+    }
+  } finally { Blockly.Events.setGroup(false); }
+  toast(`🎯 '${c.name}' 블록에 ${msg}`);
+  return true;
+}
+function updateCoordHint() {
+  const b = coordBlock(), el = $('#coordHint');
+  el.classList.toggle('hidden', !b);
+  if (b) el.innerHTML = `🎯 <b>'${COORD_BLOCKS[b.type].name}'</b> 블록 선택됨 — 화면을 ${COORD_BLOCKS[b.type].sw || COORD_BLOCKS[b.type].rect ? '끌면' : '클릭하면'} 좌표가 들어갑니다. <a href="#" id="coordOff">선택 해제</a>`;
+  if (b) $('#coordOff').onclick = e => { e.preventDefault(); setCoordSel(null); };
+}
+workspace.addChangeListener(e => {
+  const E = Blockly.Events;
+  if (e.type === E.CLICK) setCoordSel(e.targetType === 'block' && e.blockId ? workspace.getBlockById(e.blockId) : null);
+  else if (e.type === E.SELECTED && e.newElementId) setCoordSel(workspace.getBlockById(e.newElementId));
+  else if (e.type === E.BLOCK_DRAG && !e.isStart && e.blockId) setCoordSel(workspace.getBlockById(e.blockId));
+  else if (e.type === E.BLOCK_DELETE && coordSel && coordSel.disposed) setCoordSel(null);
+});
+
+// ---------- 📊 작업 관리자 ----------
+const tmHist = { cpu: [], mem: [] };
+let tmTimer = null, tmBusy = false;
+function spark(canvas, data, color) {
+  const c = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
+  c.clearRect(0, 0, w, h);
+  c.strokeStyle = '#8884'; c.beginPath(); c.moveTo(0, h - 0.5); c.lineTo(w, h - 0.5); c.stroke();
+  if (data.length < 2) return;
+  c.beginPath();
+  data.forEach((v, i) => { const x = i * w / 39, y = h - 2 - (h - 4) * Math.min(100, v) / 100; i ? c.lineTo(x, y) : c.moveTo(x, y); });
+  c.strokeStyle = color; c.lineWidth = 2; c.stroke();
+  c.lineTo((data.length - 1) * w / 39, h); c.lineTo(0, h); c.closePath(); c.fillStyle = color + '33'; c.fill();
+}
+const mb = k => k >= 1048576 ? (k / 1048576).toFixed(1) + ' GB' : Math.round(k / 1024) + ' MB';
+async function tmLoad() {
+  if (tmBusy || !serial() || document.hidden || !document.querySelector('#tab-tasks.active')) return;
+  tmBusy = true;
+  try {
+    const t0 = Date.now();
+    const r = await api('/api/top?' + sq());
+    if (r.cpu) { tmHist.cpu.push(r.cpu.usage); $('#tmCpu').textContent = r.cpu.usage + '%'; $('#tmCpu').title = `${r.cpu.cores}코어`; }
+    if (r.mem && r.mem.total) {
+      // 리눅스 'used' 에는 캐시가 포함되므로 cached 를 빼서 실제 사용량에 가깝게
+      const used = Math.max(0, r.mem.used - ((r.swap && r.swap.cached) || 0)), pct = Math.round(100 * used / r.mem.total);
+      tmHist.mem.push(pct); $('#tmMem').textContent = `${pct}%`; $('#tmMem').title = `${mb(used)} / ${mb(r.mem.total)} 사용 (캐시 제외)`;
+    }
+    for (const k of ['cpu', 'mem']) if (tmHist[k].length > 40) tmHist[k].shift();
+    spark($('#tmCpuG'), tmHist.cpu, '#1f6feb'); spark($('#tmMemG'), tmHist.mem, '#8250df');
+    if (r.battery) { $('#tmBat').textContent = r.battery.level + '%'; $('#tmBat2').textContent = `${r.battery.temperature ?? '-'}℃ ${r.battery.charging ? '· 충전 중' : ''}`; }
+    let list = r.procs;
+    const isApp = p => /^[a-z][\w]*(\.[\w]+)+(:[\w.]+)?$/i.test(p.name);
+    if ($('#tmApps').checked) list = list.filter(isApp);
+    list.sort((a, b) => $('#tmSort').value === 'res' ? b.res - a.res : b.cpu - a.cpu || b.res - a.res);
+    $('#tmTable').innerHTML = `<tr><th>이름</th><th>CPU</th><th>메모리</th><th></th></tr>` + list.slice(0, 60).map(p => {
+      const pkg = p.name.split(':')[0];
+      const app = isApp(p);
+      return `<tr><td title="${esc(p.name)} · PID ${p.pid} · ${esc(p.user)}">${app ? `<b>${esc(appName(pkg))}</b> <small>${esc(p.name)}</small>` : esc(p.name)}</td><td class="r">${p.cpu.toFixed(1)}%</td><td class="r">${mb(p.res)}</td><td>${app ? `<button class="tmKill" data-pkg="${esc(pkg)}" title="강제 종료">■</button>` : ''}</td></tr>`;
+    }).join('');
+    $('#tmInfo').textContent = `프로세스 ${r.procs.length}개 · ${Date.now() - t0}ms`;
+  } catch (e) { $('#tmInfo').textContent = '읽기 실패: ' + e.message; }
+  tmBusy = false;
+}
+$('#tmTable').onclick = async e => {
+  const b = e.target.closest('.tmKill'); if (!b) return;
+  if (!confirm(appName(b.dataset.pkg) + ' 을(를) 강제 종료할까요?')) return;
+  const r = await api('/api/apps/action?' + sq(), { method: 'POST', body: { pkg: b.dataset.pkg, action: 'stop' } }); toast(r.out); tmLoad();
+};
+$('#tmApps').onchange = tmLoad; $('#tmSort').onchange = tmLoad;
+$('#tmTrim').onclick = async () => { if (!confirm('휴대폰의 모든 앱 캐시를 비울까요? (로그인·설정은 그대로)')) return; toast((await api('/api/apps/trim?' + sq(), { method: 'POST' })).out); };
+setInterval(tmLoad, 3000);
+document.querySelector('.tabs button[data-tab="tasks"]').addEventListener('click', () => setTimeout(tmLoad, 0));
+
+// ---------- 📦 앱 관리 (삭제·데이터·캐시·설치) ----------
+async function appManage(pkg) {
+  const p = modal('📦 ' + appName(pkg), `<p><code>${esc(pkg)}</code></p><div id="amInfo" class="hint">정보 불러오는 중…</div>
+    <div class="row amBtns">
+      <button data-a="open">▶ 열기</button><button data-a="stop">■ 강제 종료</button><button data-a="settings">⚙ 휴대폰 앱 정보</button>
+    </div><div class="row amBtns">
+      <button data-a="cache">🧹 캐시 삭제</button><button data-a="clear" class="danger">🗑 데이터 삭제</button><button data-a="uninstall" class="danger">❌ 앱 삭제</button>
+    </div><div id="amOut" class="note hidden"></div>
+    <p class="hint">데이터 삭제 = 로그인·설정까지 모두 초기화. 캐시 삭제 = 임시 파일만. 다른 PC(원격 접속)에서도 똑같이 됩니다.</p>`);
+  api(`/api/apps/info?${sq()}&pkg=${encodeURIComponent(pkg)}`).then(i => {
+    $('#amInfo').innerHTML = i.exists ? `버전 <b>${esc(i.version || '?')}</b> (${esc(i.code)}) · 대상 API ${esc(i.target)} · ${i.running ? '<b>실행 중</b>' : '실행 안 함'}${i.system ? ' · 시스템 앱' : ''}<br>설치 ${esc(i.installed)} · 업데이트 ${esc(i.updated)}` : '설치되어 있지 않습니다';
+  }).catch(e => { $('#amInfo').textContent = e.message; });
+  document.querySelectorAll('.amBtns button').forEach(b => b.onclick = async () => {
+    const a = b.dataset.a, nm = appName(pkg);
+    const ask = { clear: `${nm} 의 데이터를 모두 지울까요?\n로그인·설정·저장한 내용이 사라집니다.`, uninstall: `${nm} 을(를) 휴대폰에서 삭제할까요?` }[a];
+    if (ask && !confirm(ask)) return;
+    b.disabled = true;
+    try {
+      const r = await api('/api/apps/action?' + sq(), { method: 'POST', body: { pkg, action: a } });
+      $('#amOut').classList.remove('hidden'); $('#amOut').textContent = r.out; toast(r.out);
+      if (a === 'uninstall' && r.ok) { apps = apps.filter(x => x !== pkg); renderApps(); }
+    } catch (e) { $('#amOut').classList.remove('hidden'); $('#amOut').textContent = e.message; }
+    b.disabled = false;
+  });
+  await p;
+}
+async function installApks(files) {
+  for (const f of files) {
+    if (!/\.apk$/i.test(f.name)) { toast('APK 파일이 아닙니다: ' + f.name); continue; }
+    toast(`설치 중: ${f.name} (${kb(f.size)}) … 휴대폰에 확인 창이 뜨면 허용하세요`);
+    const r = await fetch(`/api/apps/install?${sq()}&name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f });
+    const j = await r.json().catch(() => ({}));
+    toast(r.ok ? `✅ ${f.name} 설치 완료` : (j.error || '설치 실패'));
+  }
+  loadApps();
+}
+$('#btnApk').onclick = () => $('#apkFile').click();
+$('#apkFile').onchange = () => { if ($('#apkFile').files.length) installApks([...$('#apkFile').files]); $('#apkFile').value = ''; };
+$('#appDock').addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); $('#appDock').classList.add('dropping'); } });
+$('#appDock').addEventListener('dragleave', e => { if (!$('#appDock').contains(e.relatedTarget)) $('#appDock').classList.remove('dropping'); });
+$('#appDock').addEventListener('drop', e => { $('#appDock').classList.remove('dropping'); const fs = [...e.dataTransfer.files].filter(f => /\.apk$/i.test(f.name)); if (fs.length) { e.preventDefault(); installApks(fs); } });
+
+// ---------- 📱 여러 기기 ----------
+const mv = { mirrors: new Map(), sizes: new Map(), wasLive: false };
+async function devSize(s) {
+  if (mv.sizes.has(s)) return mv.sizes.get(s);
+  const m = mv.mirrors.get(s);
+  if (m && m.devW) return { w: m.devW, h: m.devH };
+  const r = await api('/api/size?serial=' + encodeURIComponent(s)).catch(() => null);
+  if (r) mv.sizes.set(s, r);
+  return r;
+}
+// 다른 기기들에도 같은 비율 위치로 보냄
+async function syncInput(body, from) {
+  if (!$('#mvSync').checked) return;
+  const src = await devSize(from); if (!src) return;
+  for (const d of (window.devList || []).filter(x => x.state === 'device' && x.serial !== from)) {
+    const dst = await devSize(d.serial); if (!dst) continue;
+    const sx = v => Math.round(v * dst.w / src.w), sy = v => Math.round(v * dst.h / src.h);
+    const b = { ...body };
+    if (b.type === 'tap') { b.x = sx(b.x); b.y = sy(b.y); }
+    if (b.type === 'swipe') { b.x1 = sx(b.x1); b.y1 = sy(b.y1); b.x2 = sx(b.x2); b.y2 = sy(b.y2); }
+    api('/api/fast-input?serial=' + encodeURIComponent(d.serial), { method: 'POST', body: b }).catch(() => {});
+  }
+}
+function mvCoords(canvas, m, e) {
+  const r = canvas.getBoundingClientRect();
+  let W = m.devW || canvas.width, H = m.devH || canvas.height;
+  if ((canvas.width > canvas.height) !== (W > H)) [W, H] = [H, W];
+  return { x: Math.round((e.clientX - r.left) * W / r.width), y: Math.round((e.clientY - r.top) * H / r.height) };
+}
+function mvOpen() {
+  const ready = (window.devList || []).filter(d => d.state === 'device');
+  if (!ready.length) return toast('연결된 기기가 없습니다');
+  mv.wasLive = live.running; if (live.running) stopLive(); // 같은 기기에 영상을 두 번 보내지 않게
+  $('#multiView').classList.remove('hidden');
+  $('#mvGrid').innerHTML = ready.map(d => `<div class="mvCard ${d.serial === serial() ? 'main' : ''}" data-s="${esc(d.serial)}">
+      <div class="mvTop"><b>${esc(devName(d.serial))}</b> <small>${esc(d.serial)}</small><span class="mvFps"></span></div>
+      <canvas></canvas>
+      <div class="mvBtns"><button data-k="BACK">◁</button><button data-k="HOME">○</button><button data-k="APP_SWITCH">▢</button><button class="mvMain">${d.serial === serial() ? '✔ 메인 기기' : '이 기기로'}</button></div></div>`).join('');
+  document.querySelectorAll('.mvCard').forEach(card => {
+    const s = card.dataset.s, canvas = card.querySelector('canvas');
+    const m = new LiveMirror(canvas, { onInfo: i => { card.querySelector('.mvFps').textContent = i.error ? '⚠ ' + i.error : ` ${i.fps}fps`; }, onStop: () => { card.querySelector('.mvFps').textContent = ' 끊김'; } });
+    mv.mirrors.set(s, m);
+    m.start(`/api/mirror?serial=${encodeURIComponent(s)}&quality=${$('#mvQuality').value}`);
+    let st = null;
+    canvas.onmousedown = e => { e.preventDefault(); st = { ...mvCoords(canvas, m, e), t: Date.now() }; };
+    canvas.onmouseup = e => {
+      if (!st) return; const en = mvCoords(canvas, m, e), held = Date.now() - st.t;
+      const body = Math.hypot(en.x - st.x, en.y - st.y) > 30 ? { type: 'swipe', x1: st.x, y1: st.y, x2: en.x, y2: en.y, ms: Math.min(1500, Math.max(120, held)) } : { type: 'tap', x: en.x, y: en.y, hold: held > 500 ? Math.min(3000, held) : 40 };
+      st = null;
+      api('/api/fast-input?serial=' + encodeURIComponent(s), { method: 'POST', body }); syncInput(body, s);
+    };
+    card.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const body = { type: 'key', key: b.dataset.k }; api('/api/fast-input?serial=' + encodeURIComponent(s), { method: 'POST', body }); syncInput(body, s); });
+    card.querySelector('.mvMain').onclick = () => { $('#device').value = s; $('#device').dispatchEvent(new Event('change')); document.querySelectorAll('.mvCard').forEach(c => { c.classList.toggle('main', c.dataset.s === s); c.querySelector('.mvMain').textContent = c.dataset.s === s ? '✔ 메인 기기' : '이 기기로'; }); };
+  });
+}
+function mvClose() {
+  for (const m of mv.mirrors.values()) m.stop();
+  mv.mirrors.clear();
+  $('#multiView').classList.add('hidden');
+  $('#mvGrid').innerHTML = '';
+  if (mv.wasLive) startLive();
+}
+$('#btnMulti').onclick = mvOpen;
+$('#mvClose').onclick = mvClose;
+$('#mvQuality').onchange = () => { mvClose(); mvOpen(); };
+$('#mvSync').onchange = () => { localStorage.setItem('adbblocks.sync', $('#mvSync').checked ? '1' : ''); toast($('#mvSync').checked ? '한 기기를 누르면 모든 기기가 같이 움직입니다 (메인 화면 포함)' : '동시 조작 끔'); };
+$('#mvSync').checked = !!localStorage.getItem('adbblocks.sync');
+
+// ---------- 🔀 블록을 프로젝트 사이에서 옮기기 ----------
+// 블록 id 는 지우고, 변수 칸은 id 대신 이름으로 바꿔 다른 프로젝트에서도 같은 이름의 변수로 이어지게 함
+function stripIds(o, vars = {}) {
+  if (Array.isArray(o)) return o.map(x => stripIds(x, vars));
+  if (!o || typeof o !== 'object') return o;
+  const r = {};
+  for (const [k, v] of Object.entries(o)) {
+    if (k === 'id') continue;
+    if (k === 'fields' && v && typeof v === 'object') {
+      r.fields = {};
+      for (const [fk, fv] of Object.entries(v)) {
+        if (fv && typeof fv === 'object' && (fv.id || fv.name)) { const vv = vars[fv.id] || {}; r.fields[fk] = { name: fv.name || vv.name || 'item', type: fv.type || vv.type || '' }; }
+        else r.fields[fk] = fv;
+      }
+    } else r[k] = stripIds(v, vars);
+  }
+  return r;
+}
+const varMap = st => Object.fromEntries(((st && st.variables) || []).map(v => [v.id, v]));
+const fieldText = v => (v && typeof v === 'object' ? v.name || '' : v);
+const blockLabel = st => { const t = (window.BLOCK_TEXT && BLOCK_TEXT[st.type]) || st.type; return t + (st.fields && Object.values(st.fields).length ? ' [' + Object.values(st.fields).slice(0, 2).map(fieldText).join(', ') + ']' : ''); };
+function countBlocks(st) { let n = 1; for (const i of Object.values(st.inputs || {})) if (i.block) n += countBlocks(i.block); if (st.next && st.next.block) n += countBlocks(st.next.block); return n; }
+// 다른 프로젝트의 블록 중 골라서 지금 작업 공간에 가져오기
+async function importBlocks(name) {
+  const st = await api('/api/projects/' + encodeURIComponent(name));
+  const tops = (st.blocks && st.blocks.blocks) || [];
+  if (!tops.length) return toast('블록이 없는 프로젝트입니다');
+  const v = await modal(`📥 "${name}" 에서 블록 가져오기`, `<p>가져올 블록 묶음을 고르세요. 지금 작업 공간에 <b>추가</b>됩니다 (지금 블록은 그대로).</p>` +
+    tops.map((b, i) => `<label class="chk"><input type="checkbox" class="impB" value="${i}" checked> ${esc(blockLabel(b))} <small class="hint">(블록 ${countBlocks(b)}개)</small></label>`).join(''),
+    [{ text: '취소' }, { text: '가져오기', cls: 'primary', value: 'ok' }]);
+  if (v !== 'ok') return;
+  const pick = [...document.querySelectorAll('.impB:checked')].map(x => tops[+x.value]);
+  const vm = workspace.getMetricsManager().getViewMetrics(true);
+  Blockly.Events.setGroup(true);
+  pick.forEach((b, i) => { const s = stripIds(b, varMap(st)); delete s.x; delete s.y; const blk = Blockly.serialization.blocks.append(s, workspace); blk.moveTo(new Blockly.utils.Coordinate(vm.left + 40 + i * 30, vm.top + 40 + i * 30)); });
+  Blockly.Events.setGroup(false);
+  toast(`블록 묶음 ${pick.length}개를 가져왔습니다`);
+}
+// 선택한 블록을 다른 프로젝트에 복사
+async function sendToProject(block) {
+  const whole = !block.getParent(); // 묶음 맨 위 블록이면 아래로 이어진 블록까지 전부
+  const list = (await api('/api/projects')).filter(n => n !== $('#projName').value.trim());
+  const v = await modal('📤 다른 프로젝트로 복사', `<p><b>${esc(block.toString().slice(0, 60))}</b> ${whole ? '블록 묶음 전체' : '블록(안쪽 블록 포함)'}을 어느 프로젝트에 넣을까요?</p>
+    <select id="sendTo" style="width:100%">${list.map(n => `<option>${esc(n)}</option>`).join('')}<option value="__new">＋ 새 프로젝트…</option></select>
+    <input id="sendNew" placeholder="새 프로젝트 이름" style="width:100%;margin-top:6px;display:none">`, [{ text: '취소' }, { text: '복사', cls: 'primary', value: 'ok' }]);
+  if (v !== 'ok') return;
+  let name = $('#sendTo').value === '__new' ? $('#sendNew').value.trim() : $('#sendTo').value;
+  if (!name) return toast('프로젝트 이름을 입력하세요');
+  let st = { blocks: { languageVersion: 0, blocks: [] } };
+  if (list.includes(name)) st = await api('/api/projects/' + encodeURIComponent(name));
+  st.blocks = st.blocks || { languageVersion: 0, blocks: [] };
+  const arr = st.blocks.blocks = st.blocks.blocks || [];
+  const y = arr.reduce((m, b) => Math.max(m, (b.y || 0) + 80 * countBlocks(b) / 3), 0);
+  const s = stripIds(Blockly.serialization.blocks.save(block, { addNextBlocks: whole, doFullSerialization: true }));
+  s.x = 30; s.y = Math.round(y + 60);
+  arr.push(s);
+  await api('/api/projects/' + encodeURIComponent(name), { method: 'POST', body: st });
+  toast(`"${name}" 프로젝트에 복사했습니다`);
+}
+try {
+  Blockly.ContextMenuRegistry.registry.register({ id: 'adb_send_proj', scopeType: Blockly.ContextMenuRegistry.ScopeType.BLOCK, displayText: '📤 다른 프로젝트로 복사…', weight: -9, preconditionFn: s => (s.block && !s.block.isInFlyout ? 'enabled' : 'hidden'), callback: s => sendToProject(s.block) });
+  Blockly.ContextMenuRegistry.registry.register({ id: 'adb_import_proj', scopeType: Blockly.ContextMenuRegistry.ScopeType.WORKSPACE, displayText: '📥 다른 프로젝트에서 블록 가져오기…', weight: -9, preconditionFn: () => 'enabled', callback: () => pickImport() });
+} catch (_) {}
+async function pickImport() {
+  const list = (await api('/api/projects')).filter(n => n !== $('#projName').value.trim());
+  if (!list.length) return modal('📥 블록 가져오기', '<p>저장된 다른 프로젝트가 없습니다. 💾 저장으로 프로젝트를 먼저 만드세요.</p>');
+  const v = await modal('📥 어느 프로젝트에서 가져올까요?', `<select id="impFrom" style="width:100%">${list.map(n => `<option>${esc(n)}</option>`).join('')}</select>`, [{ text: '취소' }, { text: '다음', cls: 'primary', value: 'ok' }]);
+  if (v === 'ok') importBlocks($('#impFrom').value);
+}
+document.addEventListener('change', e => { if (e.target && e.target.id === 'sendTo') $('#sendNew').style.display = e.target.value === '__new' ? '' : 'none'; });
